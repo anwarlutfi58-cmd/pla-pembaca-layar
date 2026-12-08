@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Konfigurasi layanan aksesibilitas PLA Pembaca Layar.
+
+  - feedbackType spoken: layanan ini membacakan layar dengan suara.
+  - flagRequestTouchExplorationMode: sentuhan menjelajah layar
+    (elemen di bawah jari dibacakan).
+  - flagRetrieveInteractiveWindows: layanan bisa membaca isi jendela.
+  - flagIncludeNotImportantViews: elemen yang ditandai "tidak penting"
+    tetap dibaca, supaya aplikasi yang kurang aksesibel tetap bisa
+    dipakai.
+  - flagReportViewIds: ID tampilan dilaporkan, membantu pelacakan.
+  - canPerformGestures: layanan boleh melakukan gerakan sistem
+    (kembali, Beranda, gulir).
+-->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/accessibility_service_description"
+    android:accessibilityEventTypes="typeWindowStateChanged|typeViewFocused|typeViewClicked|typeViewSelected|typeViewTextChanged|typeViewScrolled|typeWindowContentChanged|typeNotificationStateChanged|typeTouchExplorationGestureStart|typeTouchExplorationGestureEnd"
+    android:accessibilityFeedbackType="feedbackSpoken"
+    android:accessibilityFlags="flagDefault|flagReportViewIds|flagRetrieveInteractiveWindows|flagIncludeNotImportantViews|flagRequestTouchExplorationMode|flagRequestFilterKeyEvents"
+    android:canRetrieveWindowContent="true"
+    android:canRequestTouchExplorationMode="true"
+    android:canPerformGestures="true"
+    android:canRequestFilterKeyEvents="true"
+    android:settingsActivity="id.pla.pembacalayar.MainActivity"
+    android:notificationTimeout="100" />

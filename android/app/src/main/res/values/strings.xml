@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">PLA Pembaca Layar</string>
+    <string name="accessibility_service_label">PLA Pembaca Layar</string>
+    <string name="accessibility_service_description">PLA Pembaca Layar membacakan isi layar dengan suara, supaya HP bisa dipakai tanpa melihat layar. Layanan ini membaca elemen layar, tombol, dan teks, lalu membacakannya lewat suara. Aktifkan layanan ini untuk memakai pembaca layar.</string>
+</resources>

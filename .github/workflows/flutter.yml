@@ -1,0 +1,50 @@
+# Build otomatis PLA Pembaca Layar oleh robot GitHub (GitHub Actions).
+# Setiap push ke cabang main (dan setiap pull request) akan:
+#   1. Menyiapkan Flutter stable
+#   2. Menjalankan flutter pub get
+#   3. Menjalankan flutter analyze
+#   4. Membangun APK debug (flutter build apk --debug)
+#   5. Mengunggah APK sebagai artifact PLA-PembacaLayar-debug
+# Status hijau/merah terlihat di tab Actions repo.
+# Tidak ada proses build yang dijalankan di komputer penulis kode.
+
+name: Flutter CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Build APK debug
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout kode
+        uses: actions/checkout@v5
+
+      - name: Siapkan Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+
+      - name: Periksa versi Flutter
+        run: flutter --version
+
+      - name: Ambil dependensi
+        run: flutter pub get
+
+      - name: Periksa kode (analyze)
+        run: flutter analyze
+
+      - name: Build APK debug
+        run: flutter build apk --debug
+
+      - name: Unggah APK debug
+        uses: actions/upload-artifact@v4
+        with:
+          name: PLA-PembacaLayar-debug
+          path: build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
