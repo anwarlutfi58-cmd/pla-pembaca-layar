@@ -1,9 +1,18 @@
 import 'package:flutter/material.dart';
+import 'package:pla_pembaca_layar/models/reader_settings.dart';
+import 'package:pla_pembaca_layar/screens/permissions_screen.dart';
 
 /// Layar Tentang: identitas aplikasi, catatan teknis yang jujur,
 /// dan sumber riset CSR.
 class AboutScreen extends StatelessWidget {
-  const AboutScreen({super.key});
+  const AboutScreen({
+    super.key,
+    required this.settings,
+    required this.onSettingsChanged,
+  });
+
+  final ReaderSettings settings;
+  final Future<void> Function() onSettingsChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -68,6 +77,44 @@ class AboutScreen extends StatelessWidget {
             'TTS Configurations in Jieshuo Screen Reader".\n'
             'Sumber lengkap tercantum di README proyek.',
             style: TextStyle(fontSize: 17, height: 1.6),
+          ),
+          const SizedBox(height: 24),
+          Text(
+            'Izin yang dipakai dan kenapa',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'Aplikasi ini memakai 5 hal: (1) Layanan Aksesibilitas — '
+            'membaca elemen layar untuk dibacakan, tidak merekam dan '
+            'tidak mengirim data; (2) Pengecualian Optimasi Baterai — '
+            'supaya layanan tidak dimatikan sistem; (3) Notifikasi tetap '
+            '— supaya layanan tetap hidup; (4) Suara (TTS) — memakai '
+            'mesin suara sistem; (5) Mulai saat HP dinyalakan — supaya '
+            'layanan diperiksa lagi sesudah restart. Penjelasan lengkap '
+            'ada di layar "Izin & Kenapa Diperlukan", dan dokumen '
+            'Kebijakan Privasi (PRIVACY_POLICY.md) serta Pernyataan '
+            'Aksesibilitas (ACCESSIBILITY_DECLARATION.md) ada di repositori '
+            'proyek.',
+            style: TextStyle(fontSize: 17, height: 1.6),
+          ),
+          const SizedBox(height: 12),
+          OutlinedButton(
+            onPressed: () async {
+              await Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (BuildContext context) {
+                    return PermissionsScreen(
+                      settings: settings,
+                      firstRun: false,
+                      onAccepted: () {},
+                    );
+                  },
+                ),
+              );
+              await onSettingsChanged();
+            },
+            child: const Text('Lihat Izin & Kenapa Diperlukan'),
           ),
           const SizedBox(height: 24),
           Text(

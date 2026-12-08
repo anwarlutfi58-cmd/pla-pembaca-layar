@@ -1,7 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Izin supaya layanan tetap hidup di latar belakang. -->
+    <!-- Izin supaya layanan tetap hidup di latar belakang.
+         Hanya izin yang dipakai aplikasi ini:
+         - RECEIVE_BOOT_COMPLETED: memeriksa layanan sesudah HP dinyalakan.
+         - FOREGROUND_SERVICE + FOREGROUND_SERVICE_SPECIAL_USE:
+           notifikasi tetap supaya layanan tidak dimatikan sistem.
+         - REQUEST_IGNORE_BATTERY_OPTIMIZATIONS: meminta pengecualian
+           supaya sistem tidak mematikan layanan saat menghemat baterai.
+         Tidak ada izin lain yang dipakai. Lihat layar "Izin & Kenapa
+         Diperlukan" di aplikasi, PRIVACY_POLICY.md, dan
+         ACCESSIBILITY_DECLARATION.md untuk penjelasan lengkap. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />

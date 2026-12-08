@@ -6,13 +6,38 @@ PLA Pembaca Layar membacakan isi layar dengan suara, supaya HP Android bisa dipa
 
 > **Catatan teknis yang jujur:** inti pembaca layar **tidak bisa dibuat murni dengan Dart**. Yang membaca layar adalah layanan native Android (`AccessibilityService`, ditulis dengan Kotlin) yang membaca elemen layar lewat `AccessibilityNodeInfo`. Dart/Flutter dipakai untuk tampilan aplikasi, pengaturan, dan kendali. Keduanya dihubungkan lewat `MethodChannel` bernama `pla_pembaca_layar`. Siapa pun yang bilang pembaca layar bisa murni Dart, itu tidak benar.
 
+## Izin & kenapa diperlukan (pengungkapan jelas)
+
+Saat pertama kali dibuka, aplikasi menampilkan layar **"Izin & Kenapa Diperlukan"** — pengguna harus membaca dan menyetujui tiap izin sebelum layanan bisa diaktifkan. Izin yang dipakai:
+
+1. **Layanan Aksesibilitas** — membaca elemen layar untuk dibacakan. Tidak merekam layar, tidak mengirim data ke mana pun.
+2. **Pengecualian Optimasi Baterai** — supaya sistem tidak mematikan layanan saat menghemat baterai.
+3. **Notifikasi Tetap** — supaya layanan tetap hidup di latar belakang.
+4. **Suara (TTS sistem)** — membacakan layar dengan suara memakai mesin suara HP.
+5. **Mulai Saat HP Dinyalakan** — supaya layanan diperiksa lagi sesudah restart.
+
+Penjelasan yang sama tertulis di deskripsi layanan aksesibilitas di sistem Android. Daftar izin yang sama bisa dibaca ulang di layar **Tentang**.
+
+Dokumen kebijakan: [Kebijakan Privasi](PRIVACY_POLICY.md) — aplikasi tidak mengumpulkan, tidak merekam, dan tidak mengirim data apa pun. [Pernyataan Aksesibilitas](ACCESSIBILITY_DECLARATION.md) — Accessibility API hanya dipakai untuk membaca layar bagi pengguna tunanetra.
+
 ## Cara pasang
 
-1. Unduh APK dari tab **Actions** repo ini, bagian **Artifacts**, pilih **PLA-PembacaLayar-debug**.
+1. Unduh APK dari tab **Actions** repo ini, bagian **Artifacts**: pilih **PLA-PembacaLayar-release** (versi rilis, compact, disarankan) atau **PLA-PembacaLayar-debug**.
 2. Pasang APK di HP Android (minimal Android 8).
-3. Buka aplikasi **PLA Pembaca Layar**.
+3. Buka aplikasi **PLA Pembaca Layar** dan setujui layar **"Izin & Kenapa Diperlukan"**.
 4. Ketuk **Buka Pengaturan Aksesibilitas**, cari **PLA Pembaca Layar**, lalu nyalakan. Android akan meminta persetujuan karena layanan aksesibilitas bisa membaca layar.
 5. Kembali ke aplikasi, ketuk **Mulai Membaca**.
+
+## Bila Play Protect memblokir pemasangan
+
+Aplikasi pembaca layar memakai AccessibilityService, pengecualian baterai, dan layanan latar depan — kombinasi yang kadang dicurigai Play Protect, apalagi bila APK-nya versi debug yang ditandatangani kunci debug. Itu bukan berarti aplikasi ini berbahaya: aplikasi ini tidak mengumpulkan atau mengirim data apa pun (lihat [Kebijakan Privasi](PRIVACY_POLICY.md)). Bila pemasangan diblokir, coba cara berikut, jujur tanpa jaminan lolos:
+
+1. **Pasang versi rilis, bukan debug.** Versi rilis di artifact **PLA-PembacaLayar-release** lebih kecil (compact, minify + shrinkResources) dan — bila secret kunci `PLA_KEYSTORE_BASE64` sudah dipasang di repo ini — ditandatangani kunci rilis yang sama dengan aplikasi PLA lain. APK debug lebih mudah dicurigai karena ditandatangani kunci debug. Catatan jujur: saat ini secret kunci **belum dipasang** di repo ini, jadi build rilis masih memakai kunci debug sebagai fallback; tanda tangannya baru benar-benar sama bila secret itu ditambahkan ke repo ini.
+2. **Pasang lewat ADB dari PC.** Sambungkan HP ke PC, nyalakan Debugging USB, lalu jalankan `adb install namafile.apk` dari PC.
+3. **Pasang lewat PLA Installer.** Pakai menu Sambungan ADB di PLA Installer, lalu pasang APK dari sana.
+4. **Bila tetap diblokir, matikan sementara pemindaian Play Protect** — buka Play Store, ketuk foto profil, pilih **Play Protect**, ketuk ikon setelan, matikan **"Pindai aplikasi dengan Play Protect"**, pasang aplikasi, lalu **nyalakan lagi** pemindaiannya. Peringatan jujur: mematikan Play Protect menurunkan perlindungan HP dari aplikasi berbahaya, jadi jangan lupa menyalakannya lagi sesudah memasang.
+
+Cara-cara di atas tidak menjamin Play Protect tidak akan bertanya lagi; Play Protect menilai aplikasi berdasarkan banyak hal, termasuk reputasi tanda tangan dan seberapa banyak pengguna yang memasangnya.
 
 ## Cara memakai
 
@@ -118,9 +143,10 @@ Fitur dan gerakan di aplikasi ini ditiru dari CSR (Commentary Screen Reader / Ji
 flutter pub get
 flutter analyze
 flutter build apk --debug
+flutter build apk --release --split-per-abi
 ```
 
-APK hasil build ada di `build/app/outputs/flutter-apk/app-debug.apk`. Build otomatis oleh GitHub Actions setiap push ke `main`.
+APK hasil build ada di `build/app/outputs/flutter-apk/`: `app-debug.apk` dan `app-arm64-v8a-release.apk` / `app-armeabi-v7a-release.apk` (rilis compact). Build otomatis oleh GitHub Actions setiap push ke `main`, mengunggah kedua artefak (debug dan rilis).
 
 ## Struktur proyek
 

@@ -29,9 +29,43 @@ android {
         versionName = flutter.versionName
     }
 
+    // Kunci rilis TETAP yang sama dengan PLA Game / PLA Manager:
+    // dibaca dari environment yang diisi workflow dari secret repo
+    // (PLA_KEYSTORE_BASE64 didekode menjadi PLA_KEYSTORE_FILE di CI).
+    // Bila env tidak ada (misalnya secret belum dipasang di repo ini),
+    // rilis jatuh ke kunci debug seperti dulu — jangan klaim tanda
+    // tangannya sama bila secret belum ada.
+    signingConfigs {
+        create("plaRelease") {
+            val keystorePath = System.getenv("PLA_KEYSTORE_FILE")
+            if (!keystorePath.isNullOrBlank()) {
+                storeFile = file(keystorePath)
+                storePassword = System.getenv("PLA_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("PLA_KEY_ALIAS")
+                keyPassword = System.getenv("PLA_KEY_PASSWORD")
+                    ?: System.getenv("PLA_KEYSTORE_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig =
+                if (System.getenv("PLA_KEYSTORE_FILE").isNullOrBlank()) {
+                    signingConfigs.getByName("debug")
+                } else {
+                    signingConfigs.getByName("plaRelease")
+                }
+            // Rilis compact: buang kode dan resource yang tidak terpakai
+            // (R8 + shrinkResources). Tidak ada fitur yang dikorbankan:
+            // proguard-rules.pro menjaga semua kelas Flutter, plugin,
+            // dan layanan native aplikasi ini.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
         }
     }
 }

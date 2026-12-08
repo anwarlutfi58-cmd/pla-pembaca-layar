@@ -4,6 +4,7 @@ import 'package:pla_pembaca_layar/screens/about_screen.dart';
 import 'package:pla_pembaca_layar/screens/gestures_screen.dart';
 import 'package:pla_pembaca_layar/screens/help_screen.dart';
 import 'package:pla_pembaca_layar/screens/home_screen.dart';
+import 'package:pla_pembaca_layar/screens/permissions_screen.dart';
 import 'package:pla_pembaca_layar/screens/settings_screen.dart';
 
 void main() {
@@ -103,8 +104,24 @@ class _MainShellState extends State<MainShell> {
       SettingsScreen(settings: settings, onSettingsChanged: _refreshSettings),
       const GesturesScreen(),
       const HelpScreen(),
-      const AboutScreen(),
+      AboutScreen(
+        settings: settings,
+        onSettingsChanged: _refreshSettings,
+      ),
     ];
+
+    // Pengungkapan jelas (prominent disclosure): sebelum memakai
+    // aplikasi, pengguna harus membaca dan menyetujui layar "Izin &
+    // Kenapa Diperlukan". Tanpa persetujuan itu layanan tidak boleh
+    // diaktifkan. Ini syarat kebijakan Play Store untuk aplikasi yang
+    // memakai Accessibility API.
+    if (!settings.disclosureAccepted) {
+      return PermissionsScreen(
+        settings: settings,
+        firstRun: true,
+        onAccepted: _refreshSettings,
+      );
+    }
 
     return Scaffold(
       body: pages[_index],

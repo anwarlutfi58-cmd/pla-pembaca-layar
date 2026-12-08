@@ -18,6 +18,7 @@ class ReaderSettings {
   static const String _keyInvertGestures = 'invert_gestures';
   static const String _keyAutoReadNotifications = 'auto_read_notifications';
   static const String _keyNotificationVoice = 'notification_voice';
+  static const String _keyDisclosureAccepted = 'disclosure_accepted';
 
   /// Mode baca: 0 = huruf, 1 = kata, 2 = baris.
   static const List<String> granularityLabels = <String>[
@@ -65,6 +66,12 @@ class ReaderSettings {
   /// seperti TTS per skenario di CSR.
   bool notificationVoice;
 
+  /// Pengguna sudah membaca dan menyetujui layar "Izin & Kenapa
+  /// Diperlukan" (pengungkapan jelas / prominent disclosure) saat
+  /// pertama kali membuka aplikasi. Layanan tidak boleh diaktifkan
+  /// sebelum ini disetujui.
+  bool disclosureAccepted;
+
   ReaderSettings({
     this.rate = 1.0,
     this.pitch = 1.0,
@@ -77,6 +84,7 @@ class ReaderSettings {
     this.invertGestures = false,
     this.autoReadNotifications = true,
     this.notificationVoice = true,
+    this.disclosureAccepted = false,
   });
 
   static Future<ReaderSettings> load() async {
@@ -94,6 +102,7 @@ class ReaderSettings {
       autoReadNotifications:
           prefs.getBool(_keyAutoReadNotifications) ?? true,
       notificationVoice: prefs.getBool(_keyNotificationVoice) ?? true,
+      disclosureAccepted: prefs.getBool(_keyDisclosureAccepted) ?? false,
     );
   }
 
@@ -110,6 +119,7 @@ class ReaderSettings {
     await prefs.setBool(_keyInvertGestures, invertGestures);
     await prefs.setBool(_keyAutoReadNotifications, autoReadNotifications);
     await prefs.setBool(_keyNotificationVoice, notificationVoice);
+    await prefs.setBool(_keyDisclosureAccepted, disclosureAccepted);
   }
 
   String get granularityLabel => granularityLabels[granularity.clamp(0, 2)];

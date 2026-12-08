@@ -3,8 +3,13 @@
 #   1. Menyiapkan Flutter stable
 #   2. Menjalankan flutter pub get
 #   3. Menjalankan flutter analyze
-#   4. Membangun APK debug (flutter build apk --debug)
-#   5. Mengunggah APK sebagai artifact PLA-PembacaLayar-debug
+#   4. Mendekode keystore rilis dari secret PLA_KEYSTORE_BASE64 bila ada
+#      (pola yang sama dengan pla-Manager / TTS 2; bila secret belum
+#      dipasang di repo ini, build rilis jatuh ke kunci debug — lihat
+#      android/app/build.gradle.kts — dan JANGAN diklaim sama kuncinya)
+#   5. Membangun APK debug DAN APK rilis compact (minify + shrinkResources,
+#      split per ABI)
+#   6. Mengunggah kedua APK sebagai artifact
 # Status hijau/merah terlihat di tab Actions repo.
 # Tidak ada proses build yang dijalankan di komputer penulis kode.
 
@@ -19,7 +24,7 @@ on:
 
 jobs:
   build:
-    name: Build APK debug
+    name: Build APK debug dan rilis
     runs-on: ubuntu-latest
     steps:
       - name: Checkout kode
@@ -46,12 +51,50 @@ jobs:
       - name: Periksa kode (analyze)
         run: flutter analyze
 
+      # Kunci rilis TETAP (sama dengan PLA Game / PLA Manager): keystore
+      # disimpan sebagai secret repo PLA_KEYSTORE_BASE64, didekode ke
+      # berkas sementara runner. Bila secret belum ada di repo ini,
+      # langkah ini hanya memberi tahu dan build rilis lanjut dengan
+      # kunci debug sebagai fallback (jangan gagalkan build karenanya).
+      - name: Dekode keystore rilis (bila secret ada)
+        env:
+          PLA_KEYSTORE_BASE64: ${{ secrets.PLA_KEYSTORE_BASE64 }}
+        shell: bash
+        run: |
+          if [ -z "$PLA_KEYSTORE_BASE64" ]; then
+            echo "PLA_KEYSTORE_BASE64 belum dipasang di repo ini; build rilis memakai kunci debug sebagai fallback."
+            exit 0
+          fi
+          printf '%s' "$PLA_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/pla-pembaca-layar-release.p12"
+          echo "PLA_KEYSTORE_FILE=$RUNNER_TEMP/pla-pembaca-layar-release.p12" >> "$GITHUB_ENV"
+          echo "Keystore rilis didekode dari secret."
+
       - name: Build APK debug
         run: flutter build apk --debug
+
+      - name: Build APK rilis compact (split per ABI)
+        env:
+          PLA_KEYSTORE_PASSWORD: ${{ secrets.PLA_KEYSTORE_PASSWORD }}
+          PLA_KEY_ALIAS: ${{ secrets.PLA_KEY_ALIAS }}
+          PLA_KEY_PASSWORD: ${{ secrets.PLA_KEY_PASSWORD }}
+        run: flutter build apk --release --split-per-abi
+
+      - name: Tampilkan ukuran APK
+        shell: bash
+        run: |
+          ls -lh build/app/outputs/flutter-apk/
+          du -b build/app/outputs/flutter-apk/*.apk
 
       - name: Unggah APK debug
         uses: actions/upload-artifact@v4
         with:
           name: PLA-PembacaLayar-debug
           path: build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
+
+      - name: Unggah APK rilis
+        uses: actions/upload-artifact@v4
+        with:
+          name: PLA-PembacaLayar-release
+          path: build/app/outputs/flutter-apk/app-*-release.apk
           if-no-files-found: error
