@@ -270,9 +270,8 @@ class PlaScreenReaderService : AccessibilityService() {
     private var lastHoveredNode: AccessibilityNodeInfo? = null
     private var lastHoverTimeMs = 0L
 
-    // Pelacakan tombol fisik (volume, headset, panah).
-    private var volumeUpDownMs = 0L
-    private var volumeDownDownMs = 0L
+    // Pelacakan tombol fisik (volume, headset, panah). Waktu tekan
+    // volume dicatat di bagian "Pengaturan tombol pintasan" di bawah.
     private var volumeBothConsumed = false
     private var suspendedByBoth = false
     private var headsetDownMs = 0L
@@ -521,7 +520,7 @@ class PlaScreenReaderService : AccessibilityService() {
         pageNavType = prefs.getInt("page_nav_type", 0)
         viewNavType = prefs.getInt("view_nav_type", 0)
         keepNavTypeOnWindowChange =
-            prefs.getBool("keep_nav_type", false)
+            prefs.getBoolean("keep_nav_type", false)
         multipartGestures = prefs.getBoolean("multipart_gestures", true)
         scrollAnnounce = prefs.getBoolean("scroll_announce", true)
         autoReadChat = prefs.getBoolean("auto_read_chat", false)
@@ -2002,7 +2001,7 @@ class PlaScreenReaderService : AccessibilityService() {
         }
         // Ketuk dan tahan membuka menu tindakan, bila pengaturannya
         // dihidupkan.
-        if (gestureId == GESTURE_TAP_AND_HOLD) {
+        if (gestureId == GESTURE_TAP_AND_HOLD_ID) {
             if (longPressActionMenu) {
                 openActionMenu()
                 return true
@@ -2025,6 +2024,16 @@ class PlaScreenReaderService : AccessibilityService() {
         val function = mapping[key] ?: return false
         return runGestureFunction(function)
     }
+
+    /**
+     * Kode gerakan ketuk-dan-tahan. Konstanta
+     * AccessibilityService.GESTURE_TAP_AND_HOLD baru ada di API 35
+     * (Android 15), sedangkan compileSdk proyek ini 34 — jadi nilainya
+     * ditulis langsung (20, sesuai urutan konstanta di AOSP). Di HP
+     * dengan Android di bawah 15, gerakan ini tidak pernah dikirim
+     * sistem, jadi cabang ini tidak pernah jalan di HP lama.
+     */
+    private val GESTURE_TAP_AND_HOLD_ID = 20
 
     /** Apakah gerakan ini gerakan dua arah (multi-bagian). */
     private fun isMultipartGesture(gestureId: Int): Boolean {
