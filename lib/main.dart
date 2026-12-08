@@ -49,9 +49,6 @@ class PlaPembacaLayarApp extends StatelessWidget {
             textStyle: const TextStyle(fontSize: 19),
           ),
         ),
-        sliderTheme: const SliderThemeData(
-          minThumbRadius: 18,
-        ),
       ),
       home: const MainShell(),
     );
