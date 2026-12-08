@@ -33,10 +33,9 @@ PLA Pembaca Layar membacakan isi layar dengan suara, supaya HP Android bisa dipa
 | Geser atas lalu bawah | Paling atas layar |
 | Geser bawah lalu atas | Paling bawah layar |
 | Geser kanan lalu atas | Baca seluruh layar |
-| Geser dua jari ke atas / bawah | Gulir layar |
-| Geser dua jari ke kiri / kanan | Halaman berikut / sebelumnya |
+| Menu global, lalu "Gulir ke bawah" / "Gulir ke atas" | Menggulir layar (geser dua jari belum didukung di versi ini, karena konstanta gerakannya belum ada di SDK yang dipakai) |
 
-**Menu global** (geser bawah lalu kanan): Pengaturan suara, Pengaturan aplikasi, Baca seluruh layar, Baca jam dan baterai, Kembali, Beranda, Berhenti membaca.
+**Menu global** (geser bawah lalu kanan): Pengaturan suara, Pengaturan aplikasi, Baca seluruh layar, Baca jam dan baterai, Gulir ke bawah, Gulir ke atas, Kembali, Beranda, Berhenti membaca.
 
 **Menu aksi** (geser atas lalu kanan, pada elemen yang difokus): Aktifkan, Salin teks elemen, Baca teks elemen, Baca huruf per huruf.
 

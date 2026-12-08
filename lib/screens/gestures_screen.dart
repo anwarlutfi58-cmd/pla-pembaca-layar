@@ -79,20 +79,9 @@ class GesturesScreen extends StatelessWidget {
       'action': 'Membaca seluruh layar dari atas.',
     },
     {
-      'gesture': 'Geser dua jari ke atas',
-      'action': 'Menggulir layar ke atas.',
-    },
-    {
-      'gesture': 'Geser dua jari ke bawah',
-      'action': 'Menggulir layar ke bawah.',
-    },
-    {
-      'gesture': 'Geser dua jari ke kiri',
-      'action': 'Ke halaman berikut.',
-    },
-    {
-      'gesture': 'Geser dua jari ke kanan',
-      'action': 'Ke halaman sebelumnya.',
+      'gesture': 'Menu global, lalu "Gulir ke bawah" atau "Gulir ke atas"',
+      'action': 'Menggulir layar. (Geser dua jari belum didukung di versi '
+          'ini karena konstanta gerakannya belum ada di SDK yang dipakai.)',
     },
     {
       'gesture': 'Geser atas atau bawah (dalam mode baca teks)',

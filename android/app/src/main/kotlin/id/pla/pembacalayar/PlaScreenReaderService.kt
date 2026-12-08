@@ -12,6 +12,7 @@ import android.media.AudioManager
 import android.media.ToneGenerator
 import android.os.BatteryManager
 import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.SystemClock
@@ -312,9 +313,8 @@ class PlaScreenReaderService : AccessibilityService() {
         }
         engine.setSpeechRate(rate.coerceIn(0.5f, 2.0f))
         engine.setPitch(pitch.coerceIn(0.5f, 2.0f))
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            engine.setVolume(volume.coerceIn(0.1f, 1.0f))
-        }
+        // TextToSpeech tidak punya setVolume: volume diatur lewat
+        // parameter ucapan KEY_PARAM_VOLUME saat speak() dipanggil.
     }
 
     fun setReading(enabled: Boolean) {
@@ -350,10 +350,16 @@ class PlaScreenReaderService : AccessibilityService() {
         } else {
             TextToSpeech.QUEUE_ADD
         }
+        val params = Bundle().apply {
+            putFloat(
+                TextToSpeech.Engine.KEY_PARAM_VOLUME,
+                volume.coerceIn(0.1f, 1.0f),
+            )
+        }
         engine.speak(
             text,
             mode,
-            null,
+            params,
             "pla-" + UUID.randomUUID().toString(),
         )
     }
@@ -656,6 +662,8 @@ class PlaScreenReaderService : AccessibilityService() {
                 "Pengaturan aplikasi",
                 "Baca seluruh layar",
                 "Baca jam dan baterai",
+                "Gulir ke bawah",
+                "Gulir ke atas",
                 "Kembali",
                 "Beranda",
                 "Berhenti membaca",
@@ -729,6 +737,8 @@ class PlaScreenReaderService : AccessibilityService() {
                 "Pengaturan suara", "Pengaturan aplikasi" -> openApp()
                 "Baca seluruh layar" -> readWholeScreen()
                 "Baca jam dan baterai" -> readClockAndBattery()
+                "Gulir ke bawah" -> scrollScreen(forward = true)
+                "Gulir ke atas" -> scrollScreen(forward = false)
                 "Kembali" -> performGlobalAction(GLOBAL_ACTION_BACK)
                 "Beranda" -> performGlobalAction(GLOBAL_ACTION_HOME)
                 "Berhenti membaca" -> setReading(false)
@@ -899,27 +909,44 @@ class PlaScreenReaderService : AccessibilityService() {
                 readWholeScreen()
                 true
             }
-            GESTURE_TWO_FINGER_SWIPE_UP -> {
-                performGlobalAction(GLOBAL_ACTION_SCROLL_BACKWARD)
-                rebuildNodesAsync()
-                true
-            }
-            GESTURE_TWO_FINGER_SWIPE_DOWN -> {
-                performGlobalAction(GLOBAL_ACTION_SCROLL_FORWARD)
-                rebuildNodesAsync()
-                true
-            }
-            GESTURE_TWO_FINGER_SWIPE_LEFT -> {
-                performGlobalAction(GLOBAL_ACTION_SCROLL_FORWARD)
-                speak("Halaman berikut.", interrupt = true)
-                true
-            }
-            GESTURE_TWO_FINGER_SWIPE_RIGHT -> {
-                performGlobalAction(GLOBAL_ACTION_SCROLL_BACKWARD)
-                speak("Halaman sebelumnya.", interrupt = true)
-                true
-            }
             else -> false
         }
+    }
+
+    /**
+     * Menggulir layar lewat node yang bisa digulir.
+     *
+     * Catatan: konstanta gerakan dua jari (GESTURE_TWO_FINGER_SWIPE_*)
+     * tidak tersedia di compileSdk yang dipakai proyek ini, dan tidak
+     * ada GLOBAL_ACTION_SCROLL_* di AccessibilityService — menggulir
+     * dilakukan dengan ACTION_SCROLL_FORWARD/BACKWARD pada node.
+     * Perintah ini dipanggil dari menu global.
+     */
+    private fun scrollScreen(forward: Boolean) {
+        val nodes = synchronized(nodeLock) { nodeList.toList() }
+        val action = if (forward) {
+            AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
+        } else {
+            AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
+        }
+        for (node in nodes) {
+            if (!node.isScrollable) {
+                continue
+            }
+            val scrolled = try {
+                node.performAction(action)
+            } catch (_: Exception) {
+                false
+            }
+            if (scrolled) {
+                rebuildNodesAsync()
+                speak(
+                    if (forward) "Digulir ke bawah." else "Digulir ke atas.",
+                    interrupt = true,
+                )
+                return
+            }
+        }
+        speak("Tidak ada yang bisa digulir.", interrupt = true)
     }
 }

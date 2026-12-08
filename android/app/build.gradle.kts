@@ -7,7 +7,8 @@ plugins {
 android {
     namespace = "id.pla.pembacalayar"
     compileSdk = flutter.compileSdkVersion
-    ndkVersion = flutter.ndkVersion
+    // Plugin shared_preferences_android butuh NDK 26.1.10909125.
+    ndkVersion = "26.1.10909125"
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
