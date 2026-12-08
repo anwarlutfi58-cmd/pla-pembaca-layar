@@ -346,14 +346,17 @@ class ReaderChannel {
     if (raw == null) {
       return <Map<String, String>>[];
     }
-    return raw
-        .map((dynamic item) => Map<String, dynamic>.from(item as Map))
-        .map((Map<String, String> item) => <String, String>{
-              'code': item['code'] as String? ?? '',
-              'name': item['name'] as String? ?? '',
-            })
-        .where((Map<String, String> item) => item['code']!.isNotEmpty)
-        .toList();
+    final List<Map<String, String>> out = <Map<String, String>>[];
+    for (final dynamic item in raw) {
+      if (item is Map) {
+        final String code = item['code']?.toString() ?? '';
+        final String name = item['name']?.toString() ?? '';
+        if (code.isNotEmpty) {
+          out.add(<String, String>{'code': code, 'name': name});
+        }
+      }
+    }
+    return out;
   }
 
   /// Status unduhan model tiap bahasa: 'downloaded', 'downloading',

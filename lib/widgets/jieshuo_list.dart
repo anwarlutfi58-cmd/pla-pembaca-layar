@@ -93,7 +93,7 @@ class JieshuoRow extends StatelessWidget {
                               .textTheme
                               .bodyMedium
                               ?.color
-                              ?.withValues(alpha: 0.75),
+                              ?.withOpacity(0.75),
                           height: 1.4,
                         ),
                       ),
@@ -108,7 +108,7 @@ class JieshuoRow extends StatelessWidget {
                               .textTheme
                               .bodyMedium
                               ?.color
-                              ?.withValues(alpha: 0.75),
+                              ?.withOpacity(0.75),
                         ),
                       ),
                     ],

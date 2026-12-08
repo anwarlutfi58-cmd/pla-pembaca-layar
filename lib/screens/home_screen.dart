@@ -155,7 +155,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     .textTheme
                     .bodyMedium
                     ?.color
-                    ?.withValues(alpha: 0.7),
+                    ?.withOpacity(0.7),
               ),
             ),
           ],
