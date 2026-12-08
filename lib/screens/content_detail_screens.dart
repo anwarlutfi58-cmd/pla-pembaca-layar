@@ -400,7 +400,7 @@ class _ScreenConditionScreenState extends State<ScreenConditionScreen> {
             try {
               await ReaderChannel.readStatus();
             } on PlatformException {
-              if (mounted) {
+              if (context.mounted) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(
                     content: Text(

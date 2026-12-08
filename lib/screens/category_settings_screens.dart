@@ -184,7 +184,7 @@ class _FeedbackSettingsScreenState extends State<FeedbackSettingsScreen> {
             try {
               await ReaderChannel.testEarcon();
             } on PlatformException {
-              if (mounted) {
+              if (context.mounted) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(
                     content: Text(

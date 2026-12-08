@@ -82,7 +82,7 @@ class _TtsSettingsScreenState extends State<TtsSettingsScreen> {
             try {
               await ReaderChannel.openTtsSettings();
             } on PlatformException {
-              if (mounted) {
+              if (context.mounted) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(
                     content: Text(

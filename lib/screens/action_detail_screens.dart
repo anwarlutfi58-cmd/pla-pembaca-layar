@@ -735,7 +735,7 @@ class _ShortcutSettingsScreenState extends State<ShortcutSettingsScreen> {
             setValue: (int value) => settings.volumeUpShort = value,
           ),
         ),
-        JieshuoRow(
+        const JieshuoRow(
           title: 'Tekan lama tombol volume atas',
           value: 'Beralih lepas untuk mengaktifkan',
           subtitle: 'Menghidupkan atau mematikan "Angkat jari untuk '
