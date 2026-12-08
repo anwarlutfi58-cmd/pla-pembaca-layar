@@ -2331,9 +2331,9 @@ class PlaScreenReaderService : AccessibilityService() {
                         setReading(!suspendedByBoth)
                         speak(
                             if (suspendedByBoth) {
-                                "Penelusuran dengan sentuhan ditangguhkan. "
-                                    + "Tekan kedua tombol volume lagi "
-                                    + "untuk melanjutkan."
+                                "Penelusuran dengan sentuhan ditangguhkan. " +
+                                    "Tekan kedua tombol volume lagi " +
+                                    "untuk melanjutkan."
                             } else {
                                 "Penelusuran dengan sentuhan dilanjutkan."
                             },
