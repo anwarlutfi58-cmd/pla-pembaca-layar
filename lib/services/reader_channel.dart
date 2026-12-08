@@ -175,6 +175,18 @@ class ReaderChannel {
         <String, dynamic>{'package': packageName});
   }
 
+  /// Uji apakah satu mesin TTS merespons (dibuat sementara lalu
+  /// dimatikan). Mengembalikan false bila mesin tidak merespons
+  /// dalam 3 detik, supaya mesin yang rusak bisa ditolak dengan
+  /// jujur sebelum disimpan.
+  static Future<bool> testTtsEngine(String packageName) async {
+    final bool? ok = await _channel.invokeMethod<bool>(
+      'testTtsEngine',
+      <String, dynamic>{'package': packageName},
+    );
+    return ok ?? false;
+  }
+
   /// Buka layar Pengaturan TTS sistem.
   static Future<void> openTtsSettings() async {
     await _channel.invokeMethod<void>('openTtsSettings');

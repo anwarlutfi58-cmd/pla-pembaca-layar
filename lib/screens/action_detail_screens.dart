@@ -139,9 +139,7 @@ class _DefaultGesturesScreenState extends State<DefaultGesturesScreen> {
       children: <Widget>[
         JieshuoRow(
           title: 'Tipe gestur default',
-          subtitle: 'Gunakan penelusuran menurut jenis navigasi di semua '
-              'tampilan, jenis navigasi atas atau bawah, untuk item '
-              'navigasi kiri atau kanan.',
+          subtitle: 'Pindah item mengikuti jenis navigasi yang dipilih.',
           onTap: () {
             ScaffoldMessenger.of(context).showSnackBar(
               const SnackBar(
@@ -175,8 +173,7 @@ class _DefaultGesturesScreenState extends State<DefaultGesturesScreen> {
         ),
         JieshuoRow(
           title: 'Terjemahan',
-          subtitle: 'Terjemahan lokal di HP. Model bahasa bisa diunduh, '
-              'sesudah itu jalan offline.',
+          subtitle: 'Model bahasa bisa diunduh, lalu jalan offline.',
           onTap: () => _open(const TranslationScreen()),
         ),
         JieshuoRow(
@@ -189,8 +186,7 @@ class _DefaultGesturesScreenState extends State<DefaultGesturesScreen> {
         ),
         JieshuoRow(
           title: 'Pengaturan gerakan alternatif',
-          subtitle: 'Balik gerakan: geser kanan/kiri untuk pindah item, '
-              'geser atas/bawah untuk ganti mode baca.',
+          subtitle: 'Geser kanan/kiri pindah item, geser atas/bawah ganti mode baca.',
           checked: settings.invertGestures,
           onChecked: (bool value) {
             settings.invertGestures = value;
@@ -199,8 +195,7 @@ class _DefaultGesturesScreenState extends State<DefaultGesturesScreen> {
         ),
         const JieshuoRow(
           title: 'Gunakan gerakan multi jari',
-          subtitle: 'Gerakan dua jari belum didukung layanan yang dipakai '
-              'aplikasi ini, jadi belum bisa dihidupkan.',
+          subtitle: 'Gerakan dua jari belum didukung.',
         ),
         const JieshuoRow(
           title: 'Gunakan sisi gerakan',
@@ -214,8 +209,7 @@ class _DefaultGesturesScreenState extends State<DefaultGesturesScreen> {
         ),
         JieshuoRow(
           title: 'Gunakan multipart gestur',
-          subtitle: 'Gerakan dua arah, misalnya usap ke kiri lalu ke '
-              'kanan. Bila dimatikan, gerakan dua arah tidak berfungsi.',
+          subtitle: 'Usap dua arah, misalnya ke kiri lalu ke kanan.',
           checked: settings.multipartGestures,
           onChecked: (bool value) {
             settings.multipartGestures = value;
@@ -348,8 +342,7 @@ class _CustomGestureEditorState extends State<CustomGestureEditor> {
             value: entry.value == 'standar'
                 ? 'standar'
                 : 'Tidak ada perintah',
-            subtitle: 'Gerakan tahan tidak dideteksi sistem Android, '
-                'jadi fungsinya tetap dan tidak bisa diubah.',
+            subtitle: 'Gerakan tahan tidak dideteksi Android.',
           ),
         ),
         JieshuoRow(
@@ -403,9 +396,7 @@ class _ScrollSettingsScreenState extends State<ScrollSettingsScreen> {
       children: <Widget>[
         JieshuoRow(
           title: 'Umumkan saat menggulir',
-          subtitle: 'Bacakan "Digulir ke bawah" atau "Digulir ke atas" '
-              'saat halaman digulir. Bila dimatikan, hanya ada bunyi '
-              'pendek.',
+          subtitle: 'Bacakan arah guliran saat halaman digulir.',
           checked: settings.scrollAnnounce,
           onChecked: (bool value) {
             settings.scrollAnnounce = value;
@@ -414,8 +405,7 @@ class _ScrollSettingsScreenState extends State<ScrollSettingsScreen> {
         ),
         JieshuoRow(
           title: 'Gulir halaman secara otomatis',
-          subtitle: 'Gulir secara otomatis ke halaman berikutnya ketika '
-              'Anda mencapai akhir halaman.',
+          subtitle: 'Gulir otomatis ke halaman berikutnya.',
           checked: settings.autoScrollPage,
           onChecked: (bool value) {
             settings.autoScrollPage = value;
@@ -492,8 +482,7 @@ class _TapSettingsScreenState extends State<TapSettingsScreen> {
         ),
         JieshuoRow(
           title: 'Angkat jari dari suatu elemen untuk mengaktifkan',
-          subtitle: 'Angkat jari untuk mengaktifkan elemen. Jika jari '
-              'tetap pada elemen, maka tidak akan diaktifkan.',
+          subtitle: 'Angkat jari untuk mengaktifkan elemen.',
           checked: settings.liftToActivate,
           onChecked: (bool value) {
             settings.liftToActivate = value;
@@ -516,10 +505,7 @@ class _TapSettingsScreenState extends State<TapSettingsScreen> {
         ),
         JieshuoRow(
           title: 'Gunakan sentuhan langsung dari perangkat',
-          subtitle: 'Tiap sentuhan akan menggunakan sentuhan langsung '
-              'dari perangkat, hal ini mungkin dapat membantu beberapa '
-              'aplikasi yang tidak merespon saat diketuk terutama pada '
-              'android 7 keatas.',
+          subtitle: 'Sentuhan langsung dari perangkat.',
           checked: settings.directTouch,
           onChecked: (bool value) {
             settings.directTouch = value;
@@ -689,9 +675,7 @@ class _ShortcutSettingsScreenState extends State<ShortcutSettingsScreen> {
         ),
         JieshuoRow(
           title: 'Gunakan tombol panah untuk menggerakkan',
-          subtitle: 'Tombol panah keyboard fisik/Bluetooth memindahkan '
-              'fokus. Panel panah di layar juga tersedia untuk HP tanpa '
-              'keyboard.',
+          subtitle: 'Tombol panah keyboard atau panel panah di layar.',
           checked: settings.arrowKeysToMove,
           onChecked: (bool value) {
             settings.arrowKeysToMove = value;
@@ -706,9 +690,7 @@ class _ShortcutSettingsScreenState extends State<ShortcutSettingsScreen> {
         ),
         JieshuoRow(
           title: 'Gunakan tombol headset untuk mengontrol',
-          subtitle: 'Tekan tombol headset untuk menuju ke item '
-              'berikutnya, tekan lama tombol untuk mengaktifkan asisten '
-              'suara.',
+          subtitle: 'Tekan headset untuk item berikutnya.',
           checked: settings.headsetButton,
           onChecked: (bool value) {
             settings.headsetButton = value;
@@ -717,8 +699,7 @@ class _ShortcutSettingsScreenState extends State<ShortcutSettingsScreen> {
         ),
         JieshuoRow(
           title: 'Tekan tombol volume disaat yang bersamaan',
-          subtitle: 'Tangguhkan penelusuran dengan sentuhan. Tekan '
-              'kedua tombol lagi untuk melanjutkan.',
+          subtitle: 'Tangguhkan penelusuran dengan sentuhan.',
           checked: settings.volumeBothPause,
           onChecked: (bool value) {
             settings.volumeBothPause = value;
@@ -738,9 +719,7 @@ class _ShortcutSettingsScreenState extends State<ShortcutSettingsScreen> {
         const JieshuoRow(
           title: 'Tekan lama tombol volume atas',
           value: 'Beralih lepas untuk mengaktifkan',
-          subtitle: 'Menghidupkan atau mematikan "Angkat jari untuk '
-              'mengaktifkan". Saat layar terkunci, tekan lama tombol '
-              'volume atas membacakan jam.',
+          subtitle: 'Tekan lama volume atas saat layar terkunci membacakan jam.',
         ),
         const JieshuoRow(
           title: 'Long press volume naik saat layar terkunci',

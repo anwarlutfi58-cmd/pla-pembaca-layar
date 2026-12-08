@@ -34,7 +34,8 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen>
+    with WidgetsBindingObserver {
   bool _serviceEnabled = false;
   bool _batteryExempt = false;
   bool _foregroundActive = false;
@@ -44,20 +45,48 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _refreshStatus();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  /// Begitu aplikasi kembali ke depan — misalnya sesudah pengguna
+  /// menyalakan layanan di Pengaturan Aksesibilitas sistem — periksa
+  /// lagi statusnya supaya tombol langsung aktif tanpa harus
+  /// membuka ulang aplikasi.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _refreshStatus();
+    }
   }
 
   Future<void> _refreshStatus() async {
     bool enabled = false;
     bool batteryExempt = false;
     bool foregroundActive = false;
+    bool nativeReading = false;
     try {
       enabled = await ReaderChannel.isServiceEnabled();
       batteryExempt = await ReaderChannel.isBatteryExemptionGranted();
       final Map<String, dynamic> status = await ReaderChannel.getStatus();
       foregroundActive = status['foregroundActive'] as bool? ?? false;
+      nativeReading = status['reading'] as bool? ?? false;
     } on PlatformException {
       enabled = false;
+    }
+    // Layanan yang baru dinyalakan langsung membaca (otomatis aktif
+    // di native). Samakan tombol di aplikasi supaya tidak tertinggal:
+    // bila layanan membaca tapi pengaturan aplikasi masih "mati",
+    // perbarui pengaturan aplikasi.
+    if (enabled && nativeReading && !widget.settings.readingEnabled) {
+      widget.settings.readingEnabled = true;
+      await widget.settings.save();
     }
     if (mounted) {
       setState(() {
@@ -111,10 +140,38 @@ class _HomeScreenState extends State<HomeScreen> {
     await widget.settings.save();
     await widget.onSettingsChanged();
     setState(() {
+      // Tombol ini hanya jeda/lanjutkan, bukan syarat supaya gerakan
+      // jalan: begitu layanan dinyalakan di sistem, membaca sudah
+      // otomatis hidup.
       _message = turningOn
-          ? 'Membaca dimulai. Sentuh layar untuk mendengar elemen di bawah jari.'
-          : 'Membaca dihentikan.';
+          ? 'Membaca dilanjutkan. Sentuh layar untuk mendengar elemen '
+              'di bawah jari.'
+          : 'Membaca dijeda. Layanan masih menyala, jadi mode jelajah '
+              'sentuhan tetap aktif.';
     });
+  }
+
+  /// Bacakan satu kalimat tes lewat layanan, supaya pengguna bisa
+  /// memastikan suara jalan tanpa harus menggeser dulu.
+  Future<void> _testVoice() async {
+    if (!_serviceEnabled) {
+      setState(() {
+        _message = 'Layanan belum aktif. Nyalakan dulu di Pengaturan '
+            'Aksesibilitas.';
+      });
+      return;
+    }
+    try {
+      await ReaderChannel.speak(
+        'Tes suara. PLA Pembaca Layar sudah bisa membacakan.',
+      );
+    } on PlatformException {
+      if (mounted) {
+        setState(() {
+          _message = 'Suara belum bisa diuji. Coba lagi sebentar lagi.';
+        });
+      }
+    }
   }
 
   void _open(Widget screen) {
@@ -240,17 +297,88 @@ class _HomeScreenState extends State<HomeScreen> {
                 style: const TextStyle(fontSize: 17),
               ),
               const SizedBox(height: 12),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                  onPressed: _serviceEnabled ? _toggleReading : null,
-                  child: Text(
-                    widget.settings.readingEnabled
-                        ? 'Berhenti Membaca'
-                        : 'Mulai Membaca',
+              if (!_serviceEnabled)
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton(
+                    onPressed: _openAccessibilitySettings,
+                    child: const Text('Nyalakan Layanan di Pengaturan'),
+                  ),
+                )
+              else
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton(
+                    onPressed: _toggleReading,
+                    child: Text(
+                      widget.settings.readingEnabled
+                          ? 'Jeda Membaca'
+                          : 'Lanjutkan Membaca',
+                    ),
                   ),
                 ),
+              const SizedBox(height: 8),
+              Row(
+                children: <Widget>[
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: _testVoice,
+                      child: const Text('Tes suara'),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () async {
+                        setState(() {
+                          _checking = true;
+                        });
+                        await _refreshStatus();
+                      },
+                      child: const Text('Periksa status'),
+                    ),
+                  ),
+                ],
               ),
+              // Peringatan bila membaca dijeda sementara layanannya
+              // masih menyala: mode jelajah sentuhan tetap aktif dan
+              // HP terasa berbeda. Pengguna bisa melanjutkan membaca
+              // atau mematikan layanannya di Pengaturan Aksesibilitas.
+              if (_serviceEnabled && !widget.settings.readingEnabled) ...<Widget>[
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF4A3600),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: const Color(0xFFFFC107),
+                      width: 2,
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      const Text(
+                        'Perhatian: membaca sedang dijeda, tetapi '
+                        'layanan masih menyala sehingga mode jelajah '
+                        'sentuhan tetap aktif dan layar terasa berbeda.',
+                        style: TextStyle(fontSize: 16, height: 1.4),
+                      ),
+                      const SizedBox(height: 8),
+                      SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton(
+                          onPressed: _openAccessibilitySettings,
+                          child: const Text(
+                            'Buka Pengaturan Aksesibilitas',
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
               if (_message.isNotEmpty) ...<Widget>[
                 const SizedBox(height: 8),
                 Semantics(

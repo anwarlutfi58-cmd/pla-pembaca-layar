@@ -2,8 +2,15 @@ import 'package:flutter/material.dart';
 
 /// Widget daftar gaya Jieshuo (Commentary Screen Reader): satu baris
 /// per menu, judul di atas, nilai atau keterangan kecil di bawah judul,
-/// kotak centang di kanan untuk pengaturan hidup/mati, dan garis tepi
-/// pada baris yang sedang terpilih. Tanpa emoji, teks besar.
+/// dan garis tepi pada baris yang sedang terpilih. Tanpa emoji, teks
+/// besar.
+///
+/// Baris hidup/mati TIDAK memakai kotak centang terpisah di kanan:
+/// barisnya cukup teks saja, seluruh baris bisa diketuk untuk mengubah
+/// hidup/mati, dan statusnya diumumkan pembaca layar lewat semantik
+/// baris itu sendiri (Semantics checked + kata "hidup"/"mati" di
+/// label). Satu kotak centang terpisah di sebelah teks membuat
+/// pembaca layar mengumumkan "dicentang" dua kali.
 class JieshuoRow extends StatelessWidget {
   const JieshuoRow({
     super.key,
@@ -27,7 +34,10 @@ class JieshuoRow extends StatelessWidget {
   /// keterangan.
   final String? value;
 
-  /// Bila tidak null, tampilkan kotak centang di kanan dengan nilai ini.
+  /// Bila tidak null, baris ini adalah pengaturan hidup/mati dengan
+  /// nilai ini. Statusnya diumumkan lewat semantik baris (bukan
+  /// lewat kotak centang terpisah) dan diubah dengan mengetuk
+  /// seluruh baris.
   final bool? checked;
 
   /// Bila true, baris diberi garis tepi (baris terpilih).
@@ -115,15 +125,6 @@ class JieshuoRow extends StatelessWidget {
                   ],
                 ),
               ),
-              if (checked != null)
-                Checkbox(
-                  value: checked,
-                  onChanged: (bool? next) {
-                    if (next != null) {
-                      onChecked?.call(next);
-                    }
-                  },
-                ),
             ],
           ),
         ),

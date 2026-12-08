@@ -115,9 +115,7 @@ class _GeneralSettingsScreenState extends State<GeneralSettingsScreen> {
         ),
         JieshuoRow(
           title: 'Gunakan gerakan ke kiri atau ke kanan:',
-          subtitle: 'Ketika menggunakan tema gerakan standar, mengubah '
-              'fokus dengan mengusap ke kiri-kanan, jalankan fungsi '
-              'pintas dengan mengusap ke atas-bawah.',
+          subtitle: 'Geser kiri-kanan pindah fokus, geser atas-bawah jalankan pintasan.',
           checked: settings.invertGestures,
           onChecked: (bool value) {
             settings.invertGestures = value;
@@ -126,8 +124,7 @@ class _GeneralSettingsScreenState extends State<GeneralSettingsScreen> {
         ),
         JieshuoRow(
           title: 'Menggunakan gerakan yang dibuat:',
-          subtitle: 'Gerakan bawaan CSR yang dipakai aplikasi ini. '
-              'Lihat daftar lengkapnya di Pengaturan gerakan yang dibuat.',
+          subtitle: 'Gerakan bawaan CSR yang dipakai aplikasi ini.',
           onTap: () {
             Navigator.of(context).push(
               MaterialPageRoute<void>(

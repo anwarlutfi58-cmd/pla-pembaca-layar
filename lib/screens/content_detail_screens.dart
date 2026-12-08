@@ -41,8 +41,7 @@ class _HintsScreenState extends State<HintsScreen> {
       children: <Widget>[
         JieshuoRow(
           title: 'Baca petunjuk penggunaan',
-          subtitle: 'Bacakan petunjuk yang diberikan aplikasi untuk '
-              'elemen, misalnya "Ketuk dua kali untuk mengaktifkan".',
+          subtitle: 'Bacakan petunjuk untuk elemen.',
           checked: settings.readHints,
           onChecked: (bool value) {
             settings.readHints = value;
@@ -115,9 +114,7 @@ class _ListSettingsScreenState extends State<ListSettingsScreen> {
         ),
         JieshuoRow(
           title: 'Gunakan item daftar untuk berpindah',
-          subtitle: 'Saat berpindah elemen, hanya berpindah antar butir '
-              'daftar. Bila daftar tidak ditemukan, berpindah seperti '
-              'biasa.',
+          subtitle: 'Hanya berpindah antar butir daftar.',
           checked: settings.listItemNavigation,
           onChecked: (bool value) {
             settings.listItemNavigation = value;
@@ -176,9 +173,7 @@ class _LabelPronunciationScreenState extends State<LabelPronunciationScreen> {
         ),
         JieshuoRow(
           title: 'Baca jenis elemen halaman',
-          subtitle: 'Jika diaktifkan, semua jenis elemen akan dibaca, '
-              'jika tidak hanya informasi yang diperlukan yang akan '
-              'diucapkan.',
+          subtitle: 'Semua jenis elemen dibaca bila dihidupkan.',
           checked: settings.readPageElementTypes,
           onChecked: (bool value) {
             settings.readPageElementTypes = value;
@@ -197,8 +192,7 @@ class _LabelPronunciationScreenState extends State<LabelPronunciationScreen> {
         ),
         JieshuoRow(
           title: 'Membaca indeks kontrol yang tidak berlabel',
-          subtitle: 'Membaca indeks nomor item terfokus, meski item '
-              'tersebut tidak memiliki label atau ID.',
+          subtitle: 'Bacakan nomor indeks item tanpa label.',
           checked: settings.readUnlabeledIndex,
           onChecked: (bool value) {
             settings.readUnlabeledIndex = value;
@@ -217,8 +211,7 @@ class _LabelPronunciationScreenState extends State<LabelPronunciationScreen> {
         ),
         JieshuoRow(
           title: 'Bacakan status item terlebih dahulu',
-          subtitle: 'Status item, misalnya "dicentang" atau "dipilih", '
-              'dibacakan sebelum nama item.',
+          subtitle: 'Status item dibacakan sebelum namanya.',
           checked: settings.readStatusFirst,
           onChecked: (bool value) {
             settings.readStatusFirst = value;
@@ -274,8 +267,7 @@ class _ChangedContentScreenState extends State<ChangedContentScreen> {
       children: <Widget>[
         JieshuoRow(
           title: 'Umumkan konten yang berubah',
-          subtitle: 'Bacakan teks yang baru muncul atau berubah di layar, '
-              'misalnya pesan baru atau angka yang berubah.',
+          subtitle: 'Bacakan teks yang baru muncul atau berubah.',
           checked: settings.announceChangedContent,
           onChecked: (bool value) {
             settings.announceChangedContent = value;
@@ -452,8 +444,7 @@ class _CallPronunciationScreenState extends State<CallPronunciationScreen> {
       children: <Widget>[
         JieshuoRow(
           title: 'Umumkan panggilan masuk',
-          subtitle: 'Panggilan yang masuk dibacakan dengan awalan '
-              '"Panggilan", walau bacaan notifikasi umum dimatikan.',
+          subtitle: 'Panggilan masuk dibacakan dengan awalan "Panggilan".',
           checked: settings.announceCaller,
           onChecked: (bool value) {
             settings.announceCaller = value;

@@ -25,6 +25,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.Looper
 import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -178,6 +179,20 @@ class PlaScreenReaderService : AccessibilityService() {
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private var toneGen: ToneGenerator? = null
+
+    // Keadaan awal TTS dan suara awal: percobaan init TTS, apakah
+    // mesin cadangan sudah dicoba, apakah pengumuman "aktif" sudah
+    // diucapkan, dan apakah berkas suara gamelan sudah selesai
+    // dimuat. Semuanya dipakai supaya layanan tidak pernah diam
+    // saat pertama dinyalakan.
+    private var ttsInitAttempts = 0
+    private var ttsFallbackTried = false
+    private var activationAnnounced = false
+    private var pendingStartupSound = false
+    private var soundsToLoad = 0
+    private var soundsLoadedCount = 0
+    private var soundsLoaded = false
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     private lateinit var workerThread: HandlerThread
     private lateinit var workerHandler: Handler
@@ -354,11 +369,54 @@ class PlaScreenReaderService : AccessibilityService() {
         super.onServiceConnected()
         instance = this
         loadPrefs()
+        // PERBAIKAN DARURAT: begitu layanan tersambung, membaca
+        // langsung NYALA dan disimpan. Jangan pernah biarkan HP dalam
+        // keadaan "layanan nyala tapi membaca mati": begitu layanan
+        // dinyalakan di Pengaturan sistem, Android langsung
+        // mengaktifkan mode jelajah sentuhan, dan bila layanan kita
+        // diam, HP terasa macet tanpa suara apa pun. Tombol di
+        // aplikasi hanya jeda/lanjutkan, bukan syarat supaya gerakan
+        // jalan.
+        readingEnabled = true
+        getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean("reading_enabled", true)
+            .apply()
         workerThread = HandlerThread("PlaReaderWorker").apply { start() }
         workerHandler = Handler(workerThread.looper)
+        initTts()
+        audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        sensorManager = getSystemService(Context.SENSOR_SERVICE) as SensorManager
+        applyProximityListener()
+        initSoundPool()
+        vibrator = getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+        startForegroundNotification()
+        rebuildNodesAsync()
+        // Bunyi gamelan sebagai tanda hidup — langsung terdengar
+        // walau TTS belum siap; ucapan "aktif" menyusul sesudah TTS
+        // siap (lihat announceActivationIfNeeded).
+        playStartupSound()
+    }
+
+    /** Buat mesin TTS. Bila gagal, coba lagi sampai 3 kali; bila mesin
+     * yang dipilih tetap tidak merespons, coba sekali dengan mesin
+     * bawaan sistem supaya pengguna tidak dibiarkan tanpa suara.
+     * Pilihan mesin yang tersimpan tidak diubah — pengguna bisa
+     * memilih ulang di "Teks ke ucapan utama". */
+    private fun initTts() {
+        if (instance !== this) {
+            return
+        }
+        ttsInitAttempts++
+        try {
+            tts?.shutdown()
+        } catch (_: Exception) {
+        }
         tts = TextToSpeech(this, { status ->
             if (status == TextToSpeech.SUCCESS) {
                 ttsReady = true
+                ttsInitAttempts = 0
+                ttsFallbackTried = false
                 applyTtsSettings()
                 tts?.setOnUtteranceProgressListener(
                     object : UtteranceProgressListener() {
@@ -372,18 +430,55 @@ class PlaScreenReaderService : AccessibilityService() {
                         }
                     },
                 )
+                announceActivationIfNeeded()
+            } else {
+                ttsReady = false
+                if (ttsInitAttempts < 3) {
+                    mainHandler.postDelayed({ initTts() }, 2000)
+                } else if (!ttsFallbackTried && ttsEngine.isNotEmpty()) {
+                    ttsFallbackTried = true
+                    ttsInitAttempts = 0
+                    ttsEngine = ""
+                    initTts()
+                } else {
+                    playFeedbackSound("error")
+                }
             }
         }, if (ttsEngine.isEmpty()) null else ttsEngine)
-        audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
-        sensorManager = getSystemService(Context.SENSOR_SERVICE) as SensorManager
-        applyProximityListener()
-        initSoundPool()
-        vibrator = getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
-        startForegroundNotification()
-        rebuildNodesAsync()
-        if (readingEnabled) {
-            speak("PLA Pembaca Layar aktif.", interrupt = true)
+    }
+
+    /** Ucapkan "PLA Pembaca Layar aktif" sekali saja, sesudah TTS
+     * siap. Bila dipanggil sebelum TTS siap, tidak ada yang
+     * diucapkan — pemanggil dari initTts hanya berjalan sesudah
+     * TTS siap, jadi layanan tidak pernah hidup tanpa suara. */
+    private fun announceActivationIfNeeded() {
+        if (activationAnnounced || !ttsReady) {
+            return
         }
+        activationAnnounced = true
+        speak("PLA Pembaca Layar aktif.", interrupt = true)
+    }
+
+    /** Bunyi gamelan sekali sebagai tanda layanan hidup, dipakai
+     * saat layanan tersambung. Bila berkas suara belum selesai
+     * dimuat, bunyi ditunda sampai muatan selesai; bila muatan
+     * tidak selesai dalam 3 detik, dipakai bip sistem supaya
+     * tetap ada tanda hidup. */
+    private fun playStartupSound() {
+        if (!earcons) {
+            return
+        }
+        if (soundTheme == "Gamelan" && !soundsLoaded) {
+            pendingStartupSound = true
+            mainHandler.postDelayed({
+                if (pendingStartupSound) {
+                    pendingStartupSound = false
+                    beep()
+                }
+            }, 3000)
+            return
+        }
+        playFeedbackSound("select")
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -422,6 +517,7 @@ class PlaScreenReaderService : AccessibilityService() {
     }
 
     override fun onDestroy() {
+        mainHandler.removeCallbacksAndMessages(null)
         try {
             stopForeground(STOP_FOREGROUND_REMOVE)
         } catch (_: Exception) {
@@ -657,7 +753,12 @@ class PlaScreenReaderService : AccessibilityService() {
         }
     }
 
-    /** Muat suara gamelan (dibuat sendiri, 1-2 detik tiap berkas). */
+    /** Muat suara gamelan (dibuat sendiri, 1-2 detik tiap berkas).
+     * Muatan SoundPool berjalan asinkron: dihitung satu-satu lewat
+     * OnLoadCompleteListener supaya suara tidak dimainkan sebelum
+     * selesai dimuat. Bila hitungan tidak lengkap dalam 2 detik
+     * (misalnya ada berkas yang gagal), muatan tetap dianggap selesai
+     * — suara yang gagal dimuat punya id 0 dan tidak dimainkan. */
     private fun initSoundPool() {
         try {
             val attributes = AudioAttributes.Builder()
@@ -668,6 +769,19 @@ class PlaScreenReaderService : AccessibilityService() {
                 .setMaxStreams(4)
                 .setAudioAttributes(attributes)
                 .build()
+            soundsToLoad = 6
+            soundsLoadedCount = 0
+            soundsLoaded = false
+            soundPool?.setOnLoadCompleteListener { _, _, _ ->
+                soundsLoadedCount++
+                if (soundsLoadedCount >= soundsToLoad) {
+                    soundsLoaded = true
+                    if (pendingStartupSound) {
+                        pendingStartupSound = false
+                        playFeedbackSound("select")
+                    }
+                }
+            }
             soundNext = soundPool?.load(this, R.raw.gamelan_next, 1) ?: 0
             soundPrev = soundPool?.load(this, R.raw.gamelan_prev, 1) ?: 0
             soundSelect = soundPool?.load(this, R.raw.gamelan_select, 1) ?: 0
@@ -675,6 +789,15 @@ class PlaScreenReaderService : AccessibilityService() {
             soundBack = soundPool?.load(this, R.raw.gamelan_back, 1) ?: 0
             soundNotify =
                 soundPool?.load(this, R.raw.gamelan_notify, 1) ?: 0
+            mainHandler.postDelayed({
+                if (!soundsLoaded) {
+                    soundsLoaded = true
+                    if (pendingStartupSound) {
+                        pendingStartupSound = false
+                        playFeedbackSound("select")
+                    }
+                }
+            }, 2000)
         } catch (_: Exception) {
             soundPool = null
         }
@@ -694,6 +817,11 @@ class PlaScreenReaderService : AccessibilityService() {
             return
         }
         if (soundTheme == "Gamelan") {
+            // Jangan mainkan suara gamelan sebelum berkasnya selesai
+            // dimuat — SoundPool diam saja bila id belum siap.
+            if (!soundsLoaded) {
+                return
+            }
             val pool = soundPool ?: return
             val id = when (kind) {
                 "next" -> soundNext

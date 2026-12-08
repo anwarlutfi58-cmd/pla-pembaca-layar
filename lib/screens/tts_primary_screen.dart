@@ -33,7 +33,12 @@ class _TtsPrimaryScreenState extends State<TtsPrimaryScreen> {
     _loadEngines();
   }
 
-  Future<void> _loadEngines() async {
+  Future<void> _loadEngines({bool showMessage = false}) async {
+    if (mounted) {
+      setState(() {
+        _enginesLoaded = false;
+      });
+    }
     List<Map<String, String>> engines = <Map<String, String>>[];
     try {
       engines = await ReaderChannel.getTtsEngines();
@@ -45,6 +50,16 @@ class _TtsPrimaryScreenState extends State<TtsPrimaryScreen> {
         _engines = engines;
         _enginesLoaded = true;
       });
+      if (showMessage) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Daftar mesin dimuat ulang: ${engines.length} mesin '
+              'ditemukan.',
+            ),
+          ),
+        );
+      }
     }
   }
 
@@ -127,6 +142,67 @@ class _TtsPrimaryScreenState extends State<TtsPrimaryScreen> {
       ),
     );
     if (picked != null && picked != settings.ttsEngine) {
+      // Uji dulu apakah mesin yang dipilih merespons. Bila tidak,
+      // beri tahu dengan jujur dan tawarkan kembali ke mesin bawaan
+      // sistem, jangan diam-diam menyimpan mesin yang rusak.
+      if (picked.isNotEmpty) {
+        bool ok = false;
+        try {
+          ok = await ReaderChannel.testTtsEngine(picked);
+        } on PlatformException {
+          ok = false;
+        }
+        if (!ok && mounted) {
+          final String label = _engines
+                  .firstWhere(
+                    (Map<String, String> e) => e['package'] == picked,
+                    orElse: () => <String, String>{'label': picked},
+                  )['label'] ??
+              picked;
+          final bool? useDefault = await showDialog<bool>(
+            context: context,
+            builder: (BuildContext dialogContext) {
+              return AlertDialog(
+                title: const Text('Mesin tidak merespons'),
+                content: Text(
+                  'Mesin "$label" tidak merespons saat diuji. '
+                  'Suara tidak akan keluar bila mesin ini dipakai.',
+                ),
+                actions: <Widget>[
+                  TextButton(
+                    onPressed: () =>
+                        Navigator.of(dialogContext).pop<bool>(false),
+                    child: const Text('Tetap pakai mesin ini'),
+                  ),
+                  FilledButton(
+                    onPressed: () =>
+                        Navigator.of(dialogContext).pop<bool>(true),
+                    child: const Text('Pakai mesin bawaan'),
+                  ),
+                ],
+              );
+            },
+          );
+          if (useDefault == null) {
+            return;
+          }
+          if (useDefault) {
+            settings.ttsEngine = '';
+            await settings.save();
+            try {
+              await ReaderChannel.setTtsEngine('');
+            } on PlatformException {
+              // Layanan belum berjalan; pilihan tersimpan dan dipakai
+              // nanti.
+            }
+            await widget.onSettingsChanged();
+            if (mounted) {
+              setState(() {});
+            }
+            return;
+          }
+        }
+      }
       settings.ttsEngine = picked;
       await settings.save();
       try {
@@ -151,6 +227,14 @@ class _TtsPrimaryScreenState extends State<TtsPrimaryScreen> {
           value: _engineLabel,
           selected: true,
           onTap: _pickEngine,
+        ),
+        JieshuoRow(
+          title: 'Muat ulang daftar mesin',
+          value: _enginesLoaded
+              ? '${_engines.length} mesin ditemukan'
+              : 'Memuat...',
+          subtitle: 'Muat ulang sesudah memasang mesin TTS baru.',
+          onTap: () => _loadEngines(showMessage: true),
         ),
         JieshuoRow(
           title: 'Buka $_engineLabel',
@@ -259,6 +343,15 @@ class TtsEnginePickerScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final List<Widget> rows = <Widget>[
+      Padding(
+        padding: const EdgeInsets.all(16),
+        child: Text(
+          loaded
+              ? 'Ditemukan ${engines.length} mesin TTS di HP ini.'
+              : 'Memuat daftar mesin...',
+          style: const TextStyle(fontSize: 17, height: 1.5),
+        ),
+      ),
       JieshuoRow(
         title: 'Mesin bawaan sistem',
         subtitle: 'Mesin TTS yang dipilih di Pengaturan TTS sistem.',

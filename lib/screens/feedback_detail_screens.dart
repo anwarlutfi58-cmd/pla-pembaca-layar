@@ -59,8 +59,7 @@ class _SoundThemeSettingsScreenState extends State<SoundThemeSettingsScreen> {
         JieshuoRow(
           title: 'Tema suara',
           value: settings.soundTheme,
-          subtitle: 'Gamelan: nada gong dan bonang pendek buatan '
-              'aplikasi ini. Standar: bip sistem.',
+          subtitle: 'Gamelan: gong dan bonang. Standar: bip sistem.',
           onTap: () {
             final int current = ReaderSettings.soundThemes.indexOf(
               settings.soundTheme,

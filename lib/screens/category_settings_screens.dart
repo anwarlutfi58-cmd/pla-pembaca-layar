@@ -66,6 +66,59 @@ class _FeedbackSettingsScreenState extends State<FeedbackSettingsScreen> {
     await _save();
   }
 
+  Future<void> _testSwipeSounds() async {
+    bool enabled = false;
+    try {
+      enabled = await ReaderChannel.isServiceEnabled();
+    } on PlatformException {
+      enabled = false;
+    }
+    if (!mounted) {
+      return;
+    }
+    if (!enabled) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Suara belum bisa diuji karena layanan belum aktif.',
+          ),
+        ),
+      );
+      return;
+    }
+    if (!settings.earcons) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Umpan balik suara sedang dimatikan. Nyalakan dulu di atas.',
+          ),
+        ),
+      );
+      return;
+    }
+    try {
+      await ReaderChannel.testSound('next');
+      await Future<void>.delayed(const Duration(milliseconds: 1400));
+      if (!mounted) {
+        return;
+      }
+      await ReaderChannel.testSound('prev');
+      await Future<void>.delayed(const Duration(milliseconds: 1400));
+      if (!mounted) {
+        return;
+      }
+      await ReaderChannel.testSound('select');
+    } on PlatformException {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Suara belum bisa diuji. Coba lagi sebentar.'),
+          ),
+        );
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return JieshuoPage(
@@ -73,9 +126,7 @@ class _FeedbackSettingsScreenState extends State<FeedbackSettingsScreen> {
       children: <Widget>[
         JieshuoRow(
           title: 'Gunakan umpan balik suara',
-          subtitle: 'Bunyi pendek saat pindah elemen, mengaktifkan, '
-              'atau bila terjadi kesalahan. Bila dimatikan, tidak ada '
-              'suara sama sekali.',
+          subtitle: 'Bunyi pendek saat pindah atau mengaktifkan.',
           checked: settings.earcons,
           onChecked: (bool value) {
             settings.earcons = value;
@@ -90,8 +141,7 @@ class _FeedbackSettingsScreenState extends State<FeedbackSettingsScreen> {
         JieshuoRow(
           title: 'Tema suara',
           value: settings.soundTheme,
-          subtitle: 'Gamelan: nada gong dan bonang pendek buatan '
-              'aplikasi ini. Standar: bip sistem.',
+          subtitle: 'Gamelan: gong dan bonang. Standar: bip sistem.',
           onTap: () {
             final int current = ReaderSettings.soundThemes.indexOf(
               settings.soundTheme,
@@ -112,6 +162,12 @@ class _FeedbackSettingsScreenState extends State<FeedbackSettingsScreen> {
               onSettingsChanged: widget.onSettingsChanged,
             ),
           ),
+        ),
+        JieshuoRow(
+          title: 'Tes suara geser',
+          subtitle: 'Mainkan suara pindah, aktifkan, dan kembali '
+              'satu-satu.',
+          onTap: _testSwipeSounds,
         ),
         JieshuoRow(
           title: 'Kelola tema suara',
@@ -140,8 +196,7 @@ class _FeedbackSettingsScreenState extends State<FeedbackSettingsScreen> {
         ),
         JieshuoRow(
           title: 'Aplikasi yang tidak menggunakan efek suara tambahan',
-          subtitle: 'Tidak ada aplikasi yang dikecualikan. Pengecualian '
-              'per aplikasi segera hadir.',
+          subtitle: 'Pengecualian per aplikasi segera hadir.',
           onTap: () => _open(const NoExtraSoundsScreen()),
         ),
         JieshuoRow(
@@ -168,8 +223,7 @@ class _FeedbackSettingsScreenState extends State<FeedbackSettingsScreen> {
         ),
         JieshuoRow(
           title: 'Pola getaran',
-          subtitle: 'Pilih pola getaran untuk tiap kejadian: pindah '
-              'item, aktifkan, kembali, kesalahan, notifikasi.',
+          subtitle: 'Pilih pola getaran untuk tiap kejadian.',
           onTap: () => _open(
             VibrationPatternsScreen(
               settings: settings,
@@ -253,9 +307,7 @@ class _ActionsSettingsScreenState extends State<ActionsSettingsScreen> {
       children: <Widget>[
         JieshuoRow(
           title: 'Pengaturan Gestur Default',
-          subtitle: 'Kelola pengaturan skema gerakan yang diatur sebagai '
-              'fungsi default, atau skema kustom yang menjalankan fungsi '
-              'default.',
+          subtitle: 'Kelola skema gerakan bawaan atau kustom.',
           onTap: () => _open(
             DefaultGesturesScreen(
               settings: settings,
@@ -357,10 +409,7 @@ class _ActionsSettingsScreenState extends State<ActionsSettingsScreen> {
         ),
         JieshuoRow(
           title: 'Balik gerakan (ala TalkBack)',
-          subtitle: 'Bawaan CSR: geser bawah = elemen berikut, geser '
-              'atas = elemen sebelumnya. Bila dibalik: geser kanan = '
-              'berikut, geser kiri = sebelumnya, geser atas/bawah = '
-              'ganti mode baca.',
+          subtitle: 'Geser bawah = berikut, geser atas = sebelumnya.',
           checked: settings.invertGestures,
           onChecked: (bool value) {
             settings.invertGestures = value;
@@ -558,8 +607,7 @@ class _ContentSettingsScreenState extends State<ContentSettingsScreen> {
         ),
         JieshuoRow(
           title: 'Terjemahan',
-          subtitle: 'Terjemahan lokal di HP. Model bahasa bisa diunduh, '
-              'sesudah itu jalan offline.',
+          subtitle: 'Model bahasa bisa diunduh, lalu jalan offline.',
           onTap: () => _open(const TranslationScreen()),
         ),
       ],
@@ -612,9 +660,7 @@ class _NotificationSettingsScreenState
         ),
         JieshuoRow(
           title: 'Bacakan pesan obrolan otomatis',
-          subtitle: 'Pesan dari aplikasi obrolan (misalnya WhatsApp) '
-              'dibacakan saat datang, walau bacaan notifikasi umum '
-              'dimatikan.',
+          subtitle: 'Pesan obrolan dibacakan saat datang.',
           checked: settings.autoReadChat,
           onChecked: (bool value) {
             settings.autoReadChat = value;
@@ -623,10 +669,7 @@ class _NotificationSettingsScreenState
         ),
         JieshuoRow(
           title: 'Suara berbeda untuk notifikasi',
-          subtitle: 'Notifikasi dibacakan dengan nada lebih tinggi, '
-              'seperti TTS per skenario di CSR, supaya tidak tercampur '
-              'dengan bacaan layar utama. Hanya berlaku bila "Gunakan '
-              'mesin TTS tunggal" dimatikan.',
+          subtitle: 'Notifikasi dibacakan dengan nada lebih tinggi.',
           checked: settings.notificationVoice,
           onChecked: (bool value) {
             settings.notificationVoice = value;

@@ -23,6 +23,16 @@
          dijelaskan di layar "Izin & Kenapa Diperlukan". -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
+    <!-- Supaya semua mesin TTS yang terpasang terlihat di
+         "Teks ke ucapan utama": Android 11 ke atas menyembunyikan
+         paket aplikasi lain tanpa deklarasi <queries> ini, sehingga
+         sebelumnya hanya mesin TTS sistem yang terlihat. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
+
     <application
         android:label="PLA Pembaca Layar"
         android:name="${applicationName}"

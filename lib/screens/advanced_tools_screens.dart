@@ -155,9 +155,7 @@ class _AdvancedSettingsScreenState extends State<AdvancedSettingsScreen> {
         const JieshuoGroupTitle('Pengaturan lanjutan'),
         JieshuoRow(
           title: 'Gunakan item daftar untuk berpindah',
-          subtitle: 'Saat berpindah elemen, hanya berpindah antar butir '
-              'daftar. Bila daftar tidak ditemukan, berpindah seperti '
-              'biasa.',
+          subtitle: 'Hanya berpindah antar butir daftar.',
           checked: widget.settings.listItemNavigation,
           onChecked: (bool value) {
             widget.settings.listItemNavigation = value;
@@ -166,8 +164,7 @@ class _AdvancedSettingsScreenState extends State<AdvancedSettingsScreen> {
         ),
         JieshuoRow(
           title: 'Jelajahi lebih banyak fokus',
-          subtitle: 'Anda dapat memilih untuk menyalakannya atau tidak, '
-              'tergantung pada kebutuhan anda.',
+          subtitle: 'Nyalakan atau matikan sesuai kebutuhan.',
           checked: widget.settings.exploreMoreFocus,
           onChecked: (bool value) {
             widget.settings.exploreMoreFocus = value;
@@ -176,9 +173,7 @@ class _AdvancedSettingsScreenState extends State<AdvancedSettingsScreen> {
         ),
         JieshuoRow(
           title: 'Mode kecepatan',
-          subtitle: 'Setelah diaktifkan, perangkat lunak yang didukung '
-              'merespons lebih cepat. Jika Anda menemukan '
-              'ketidakcocokan, Anda dapat menonaktifkan opsi ini.',
+          subtitle: 'Perangkat yang didukung merespons lebih cepat.',
           checked: widget.settings.speedMode,
           onChecked: (bool value) {
             widget.settings.speedMode = value;
@@ -197,8 +192,7 @@ class _AdvancedSettingsScreenState extends State<AdvancedSettingsScreen> {
         ),
         JieshuoRow(
           title: 'Menambahkan prompt kosong sebelum loop',
-          subtitle: 'Jeda hening singkat sebelum membacakan elemen '
-              'pertama sesudah loop, supaya jelas sudah kembali ke awal.',
+          subtitle: 'Jeda hening sebelum membacakan elemen pertama sesudah loop.',
           checked: widget.settings.emptyPromptBeforeLoop,
           onChecked: (bool value) {
             widget.settings.emptyPromptBeforeLoop = value;
@@ -207,10 +201,7 @@ class _AdvancedSettingsScreenState extends State<AdvancedSettingsScreen> {
         ),
         JieshuoRow(
           title: 'Gunakan penjelajahan web default baru',
-          subtitle: 'Metode gerakan fokus halaman web baru dapat mendapat '
-              'kecepatan penelusuran yang lebih cepat, tetapi juga dapat '
-              'menyebabkan ketidakcocokan. Jika gerakan fokus halaman '
-              'web tidak normal setelah digunakan, harap matikan opsi ini.',
+          subtitle: 'Penelusuran halaman web yang lebih cepat.',
           checked: widget.settings.newWebNavigation,
           onChecked: (bool value) {
             widget.settings.newWebNavigation = value;
@@ -219,8 +210,7 @@ class _AdvancedSettingsScreenState extends State<AdvancedSettingsScreen> {
         ),
         JieshuoRow(
           title: 'Gulir halaman secara otomatis',
-          subtitle: 'Gulir secara otomatis ke halaman berikutnya ketika '
-              'Anda mencapai akhir halaman.',
+          subtitle: 'Gulir otomatis ke halaman berikutnya.',
           checked: widget.settings.autoScrollPage,
           onChecked: (bool value) {
             widget.settings.autoScrollPage = value;
@@ -239,8 +229,7 @@ class _AdvancedSettingsScreenState extends State<AdvancedSettingsScreen> {
         ),
         JieshuoRow(
           title: 'Gunakan mode penelusuran object',
-          subtitle: 'Bacakan elemen menurut objeknya (teks, gambar, '
-              'tombol), bukan hanya menurut urutan layar.',
+          subtitle: 'Bacakan elemen menurut objeknya, bukan urutan layar.',
           checked: widget.settings.objectExploreMode,
           onChecked: (bool value) {
             widget.settings.objectExploreMode = value;
@@ -315,8 +304,7 @@ class ToolsScreen extends StatelessWidget {
         ),
         JieshuoRow(
           title: 'Panel Panah',
-          subtitle: 'Tombol panah besar di layar: atas, bawah, kiri, '
-              'kanan, dan OK — untuk HP tanpa keyboard fisik.',
+          subtitle: 'Tombol panah besar di layar.',
           onTap: () {
             Navigator.of(context).push(
               MaterialPageRoute<void>(

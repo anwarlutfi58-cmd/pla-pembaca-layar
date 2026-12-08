@@ -13,6 +13,8 @@ import android.speech.tts.TextToSpeech
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /**
  * Activity utama Flutter.
@@ -160,7 +162,7 @@ class MainActivity : FlutterActivity() {
                     result.success(null)
                 }
                 "getTtsEngines" -> {
-                    result.success(getTtsEngines())
+                    getTtsEngines(result)
                 }
                 "openTtsSettings" -> {
                     openTtsSettings()
@@ -170,6 +172,10 @@ class MainActivity : FlutterActivity() {
                     val value = call.argument<String>("package") ?: ""
                     PlaScreenReaderService.setTtsEngineExternal(value)
                     result.success(null)
+                }
+                "testTtsEngine" -> {
+                    val value = call.argument<String>("package") ?: ""
+                    testTtsEngine(value, result)
                 }
                 "isLanguageAvailable" -> {
                     val value = call.argument<String>("language") ?: "id-ID"
@@ -382,15 +388,89 @@ class MainActivity : FlutterActivity() {
         Context.MODE_PRIVATE,
     )
 
-    /** Daftar mesin TTS yang terpasang, dari PackageManager: layanan
-     * dengan aksi TTS_SERVICE. Tiap entri: nama paket dan label. */
-    private fun getTtsEngines(): List<Map<String, String>> {
+    /** Daftar mesin TTS yang terpasang, dijawab asinkron supaya
+     * mesin sementara bisa ditunggu sampai tersambung.
+     *
+     * Sumber UTAMA: TextToSpeech.getEngines() — API sistem yang
+     * melihat SEMUA mesin TTS yang terpasang, tidak kena batas
+     * visibilitas paket Android 11 ke atas. Sebelumnya daftar
+     * hanya memakai queryIntentServices tanpa deklarasi <queries>,
+     * sehingga mesin buatan pengguna lain disembunyikan dan hanya
+     * mesin sistem (Google/Samsung TTS) yang terlihat.
+     *
+     * Cadangan: queryIntentServices dengan MATCH_ALL, untuk
+     * melengkapi bila ada mesin yang terlewat API sistem. */
+    private fun getTtsEngines(result: MethodChannel.Result) {
+        var answered = false
+        var probe: TextToSpeech? = null
+        val handler = Handler(Looper.getMainLooper())
+        val timeout = Runnable {
+            if (!answered) {
+                answered = true
+                try {
+                    probe?.shutdown()
+                } catch (_: Exception) {
+                }
+                result.success(fallbackEngineList())
+            }
+        }
+        handler.postDelayed(timeout, 3000)
+        try {
+            probe = TextToSpeech(this) { status ->
+                if (answered) {
+                    return@TextToSpeech
+                }
+                answered = true
+                handler.removeCallbacks(timeout)
+                val out = LinkedHashMap<String, String>()
+                if (status == TextToSpeech.SUCCESS) {
+                    try {
+                        probe?.engines?.forEach { info ->
+                            out[info.name] = info.label
+                        }
+                    } catch (_: Exception) {
+                    }
+                }
+                for (entry in fallbackEngineList()) {
+                    val pkg = entry["package"] ?: continue
+                    if (!out.containsKey(pkg)) {
+                        out[pkg] = entry["label"] ?: pkg
+                    }
+                }
+                try {
+                    probe?.shutdown()
+                } catch (_: Exception) {
+                }
+                val sorted = out.entries
+                    .sortedBy { it.value }
+                    .map { mapOf("package" to it.key, "label" to it.value) }
+                result.success(sorted)
+            }
+        } catch (_: Exception) {
+            if (!answered) {
+                answered = true
+                handler.removeCallbacks(timeout)
+                result.success(fallbackEngineList())
+            }
+        }
+    }
+
+    /** Daftar mesin TTS dari PackageManager (cadangan): layanan
+     * dengan aksi TTS_SERVICE, memakai MATCH_ALL supaya tidak ada
+     * yang disaring. Tiap entri: nama paket dan label. */
+    private fun fallbackEngineList(): List<Map<String, String>> {
         val out = mutableListOf<Map<String, String>>()
         try {
             val intent = Intent(TextToSpeech.Engine.INTENT_ACTION_TTS_SERVICE)
+            val flags = PackageManager.GET_META_DATA or
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    PackageManager.MATCH_ALL
+                } else {
+                    0
+                }
             val services = packageManager.queryIntentServices(
                 intent,
-                PackageManager.GET_META_DATA,
+                flags,
             )
             for (info in services) {
                 val pkg = info.serviceInfo.packageName
@@ -404,6 +484,55 @@ class MainActivity : FlutterActivity() {
         } catch (_: Exception) {
         }
         return out.sortedBy { it["label"] ?: "" }
+    }
+
+    /** Uji apakah satu mesin TTS merespons: buat mesin sementara
+     * dengan paket itu dan tunggu hasil init paling lama 3 detik.
+     * Dipakai sebelum mesin yang dipilih disimpan, supaya mesin
+     * yang tidak merespons bisa ditolak dengan jujur. */
+    private fun testTtsEngine(
+        packageName: String,
+        result: MethodChannel.Result,
+    ) {
+        if (packageName.isEmpty()) {
+            result.success(true)
+            return
+        }
+        var answered = false
+        var checker: TextToSpeech? = null
+        val handler = Handler(Looper.getMainLooper())
+        val timeout = Runnable {
+            if (!answered) {
+                answered = true
+                try {
+                    checker?.shutdown()
+                } catch (_: Exception) {
+                }
+                result.success(false)
+            }
+        }
+        handler.postDelayed(timeout, 3000)
+        try {
+            checker = TextToSpeech(this, { status ->
+                if (answered) {
+                    return@TextToSpeech
+                }
+                answered = true
+                handler.removeCallbacks(timeout)
+                val ok = status == TextToSpeech.SUCCESS
+                try {
+                    checker?.shutdown()
+                } catch (_: Exception) {
+                }
+                result.success(ok)
+            }, packageName)
+        } catch (_: Exception) {
+            if (!answered) {
+                answered = true
+                handler.removeCallbacks(timeout)
+                result.success(false)
+            }
+        }
     }
 
     private fun openTtsSettings() {

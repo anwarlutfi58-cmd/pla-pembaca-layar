@@ -6,10 +6,10 @@ import 'package:pla_pembaca_layar/models/reader_settings.dart';
 /// Accessibility API).
 ///
 /// Layar ini muncul saat pertama kali aplikasi dibuka, SEBELUM layanan
-/// diaktifkan. Setiap izin dijelaskan dengan bahasa yang jelas, dan
-/// pengguna harus mengetuk "Saya Mengerti" pada tiap izin sebelum tombol
-/// "Saya Mengerti Semua & Lanjutkan" bisa ditekan. Persetujuan disimpan
-/// di [ReaderSettings.disclosureAccepted].
+/// diaktifkan. Tiap izin cukup ditulis singkat satu baris penjelasannya
+/// — tanpa kotak centang per izin — dan di bawah cukup SATU tombol
+/// "Saya Mengerti & Lanjutkan". Persetujuan disimpan di
+/// [ReaderSettings.disclosureAccepted].
 ///
 /// Layar yang sama bisa dibuka lagi dari layar Tentang untuk dibaca
 /// ulang (mode tinjau: tombolnya menjadi "Tutup").
@@ -36,88 +36,48 @@ class PermissionsScreen extends StatefulWidget {
 class _PermissionItem {
   const _PermissionItem({
     required this.title,
-    required this.why,
-    required this.dataNote,
+    required this.line,
   });
 
   final String title;
-  final String why;
-  final String dataNote;
+
+  /// Satu baris pendek penjelasan izin ini.
+  final String line;
 }
 
 const List<_PermissionItem> _permissions = <_PermissionItem>[
   _PermissionItem(
     title: '1. Layanan Aksesibilitas',
-    why: 'Supaya aplikasi bisa membaca elemen layar — tombol, teks, dan '
-        'menu — lalu membacakannya dengan suara untuk pengguna tunanetra. '
-        'Tanpa izin ini aplikasi tidak bisa membaca layar sama sekali.',
-    dataNote: 'Tidak merekam layar. Tidak mengambil tangkapan layar. '
-        'Tidak mengirim isi layar ke mana pun. Semua dibaca di HP ini saja.',
+    line: 'Membaca elemen layar untuk dibacakan, tanpa merekam atau '
+        'mengirim data.',
   ),
   _PermissionItem(
     title: '2. Pengecualian Optimasi Baterai',
-    why: 'Supaya sistem Android tidak mematikan layanan pembaca layar '
-        'saat HP menghemat baterai atau saat layar lama mati. Pembaca '
-        'layar yang sering mati sendiri itu kacau, karena pengguna '
-        'tiba-tiba tidak bisa memakai HP.',
-    dataNote: 'Tidak mengumpulkan data. Hanya meminta sistem untuk tidak '
-        'mematikan layanan ini.',
+    line: 'Supaya sistem tidak mematikan layanan saat menghemat baterai.',
   ),
   _PermissionItem(
     title: '3. Notifikasi Tetap (Layanan Latar Depan)',
-    why: 'Supaya layanan tetap hidup di latar belakang dan terlihat di '
-        'bilah notifikasi sebagai "PLA Pembaca Layar aktif". Notifikasi '
-        'ini yang membuat sistem tidak mudah mematikan layanan.',
-    dataNote: 'Notifikasi ini hanya penanda layanan hidup. Isinya tidak '
-        'berisi data pribadi.',
+    line: 'Penanda layanan hidup di bilah notifikasi.',
   ),
   _PermissionItem(
     title: '4. Suara (Text-to-Speech / TTS)',
-    why: 'Supaya aplikasi bisa membacakan layar dengan suara memakai '
-        'mesin suara yang sudah ada di HP (mesin suara sistem). Kecepatan, '
-        'nada, dan bahasa suara bisa diatur di Pengaturan.',
-    dataNote: 'Suara dihasilkan di HP ini saja. Tidak ada suara atau teks '
-        'yang dikirim ke internet.',
+    line: 'Membacakan layar dengan mesin suara di HP ini.',
   ),
   _PermissionItem(
     title: '5. Mulai Saat HP Dinyalakan',
-    why: 'Supaya layanan diperiksa dan dihidupkan lagi sesudah HP '
-        'dinyalakan ulang, bila layanan sebelumnya sudah diaktifkan. '
-        'Tanpa ini, pengguna harus mengaktifkan layanan sendiri setiap '
-        'kali HP dinyalakan ulang.',
-    dataNote: 'Hanya memeriksa apakah layanan masih aktif. Tidak '
-        'mengumpulkan data.',
+    line: 'Memeriksa layanan lagi sesudah HP dinyalakan ulang.',
   ),
   _PermissionItem(
     title: '6. Mikrofon (hanya bila memakai Dikte Suara)',
-    why: 'Supaya gerakan "Dikte suara" bisa mendengarkan suara pengguna '
-        'dan membacakan hasil yang dikenali. Izin ini hanya diminta saat '
-        'Dikte Suara pertama kali dipakai; tanpa memakainya, mikrofon '
-        'tidak pernah dihidupkan.',
-    dataNote: 'Suara dikenali oleh layanan pengenal suara sistem di HP '
-        'ini. Aplikasi tidak merekam dan tidak menyimpan suara.',
+    line: 'Hanya dipakai saat Dikte Suara, tidak merekam.',
   ),
   _PermissionItem(
     title: '7. Internet (hanya untuk unduh model terjemahan)',
-    why: 'Supaya model bahasa terjemahan bisa diunduh saat pengguna '
-        'memilih bahasa di layar Terjemahan. Sesudah model diunduh, '
-        'terjemahan jalan offline tanpa internet.',
-    dataNote: 'Hanya dipakai untuk mengunduh model bahasa. Isi layar dan '
-        'suara tidak dikirim ke internet.',
+    line: 'Hanya untuk mengunduh model bahasa terjemahan.',
   ),
 ];
 
 class _PermissionsScreenState extends State<PermissionsScreen> {
-  late final List<bool> _understood;
-
-  @override
-  void initState() {
-    super.initState();
-    _understood = List<bool>.filled(_permissions.length, false);
-  }
-
-  bool get _allUnderstood => _understood.every((bool v) => v);
-
   Future<void> _accept() async {
     widget.settings.disclosureAccepted = true;
     await widget.settings.save();
@@ -143,29 +103,18 @@ class _PermissionsScreenState extends State<PermissionsScreen> {
             ),
             const SizedBox(height: 8),
             const Text(
-              'Aplikasi ini TIDAK mengumpulkan, TIDAK merekam, dan TIDAK '
-              'mengirim data pengguna ke mana pun. Semua pemrosesan '
-              'dilakukan di HP ini saja. Penjelasan lengkap ada di dokumen '
-              'Kebijakan Privasi dan Pernyataan Aksesibilitas di repositori '
-              'proyek.',
+              'Aplikasi ini tidak mengumpulkan, merekam, atau mengirim '
+              'data pengguna ke mana pun.',
               style: TextStyle(fontSize: 17, height: 1.6),
             ),
             const SizedBox(height: 16),
-            for (int i = 0; i < _permissions.length; i++)
-              _PermissionCard(
-                item: _permissions[i],
-                understood: _understood[i],
-                onToggle: (bool value) {
-                  setState(() {
-                    _understood[i] = value;
-                  });
-                },
-              ),
+            for (final _PermissionItem item in _permissions)
+              _PermissionCard(item: item),
             const SizedBox(height: 20),
             if (widget.firstRun)
               ElevatedButton(
-                onPressed: _allUnderstood ? _accept : null,
-                child: const Text('Saya Mengerti Semua & Lanjutkan'),
+                onPressed: _accept,
+                child: const Text('Saya Mengerti & Lanjutkan'),
               )
             else
               OutlinedButton(
@@ -174,19 +123,10 @@ class _PermissionsScreenState extends State<PermissionsScreen> {
                 },
                 child: const Text('Tutup'),
               ),
-            if (widget.firstRun && !_allUnderstood) ...<Widget>[
-              const SizedBox(height: 12),
-              const Text(
-                'Ketuk "Saya Mengerti" pada semua izin di atas untuk '
-                'melanjutkan.',
-                style: TextStyle(fontSize: 16),
-              ),
-            ],
             const SizedBox(height: 24),
             const Text(
               'Layanan Aksesibilitas hanya bisa diaktifkan oleh pengguna '
-              'sendiri di Pengaturan Aksesibilitas. Aplikasi ini tidak '
-              'bisa mengaktifkan layanannya sendiri.',
+              'sendiri di Pengaturan Aksesibilitas.',
               style: TextStyle(fontSize: 16, height: 1.5),
             ),
           ],
@@ -199,18 +139,14 @@ class _PermissionsScreenState extends State<PermissionsScreen> {
 class _PermissionCard extends StatelessWidget {
   const _PermissionCard({
     required this.item,
-    required this.understood,
-    required this.onToggle,
   });
 
   final _PermissionItem item;
-  final bool understood;
-  final ValueChanged<bool> onToggle;
 
   @override
   Widget build(BuildContext context) {
     return Semantics(
-      label: '${item.title}. ${item.why} ${item.dataNote}',
+      label: '${item.title}. ${item.line}',
       child: Card(
         margin: const EdgeInsets.only(bottom: 12),
         child: Padding(
@@ -224,35 +160,8 @@ class _PermissionCard extends StatelessWidget {
               ),
               const SizedBox(height: 8),
               Text(
-                item.why,
+                item.line,
                 style: const TextStyle(fontSize: 17, height: 1.6),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                item.dataNote,
-                style: const TextStyle(
-                  fontSize: 16,
-                  height: 1.5,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: <Widget>[
-                  Checkbox(
-                    value: understood,
-                    onChanged: (bool? value) {
-                      onToggle(value ?? false);
-                    },
-                    semanticLabel: 'Saya mengerti ${item.title}',
-                  ),
-                  const Expanded(
-                    child: Text(
-                      'Saya Mengerti',
-                      style: TextStyle(fontSize: 18),
-                    ),
-                  ),
-                ],
               ),
             ],
           ),
