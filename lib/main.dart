@@ -1,11 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:pla_pembaca_layar/models/reader_settings.dart';
-import 'package:pla_pembaca_layar/screens/about_screen.dart';
-import 'package:pla_pembaca_layar/screens/gestures_screen.dart';
-import 'package:pla_pembaca_layar/screens/help_screen.dart';
 import 'package:pla_pembaca_layar/screens/home_screen.dart';
 import 'package:pla_pembaca_layar/screens/permissions_screen.dart';
-import 'package:pla_pembaca_layar/screens/settings_screen.dart';
 
 void main() {
   runApp(const PlaPembacaLayarApp());
@@ -26,17 +22,46 @@ class PlaPembacaLayarApp extends StatelessWidget {
       title: 'PLA Pembaca Layar',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
+        // Tema gelap seperti Jieshuo: daftar gelap rapi, teks terang,
+        // kotak centang hijau. Beranda adalah daftar menu itu sendiri.
         colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF0B6E4F),
-          brightness: Brightness.light,
+          seedColor: const Color(0xFF4DB6AC),
+          brightness: Brightness.dark,
         ),
+        brightness: Brightness.dark,
+        scaffoldBackgroundColor: const Color(0xFF212121),
         useMaterial3: true,
+        appBarTheme: const AppBarTheme(
+          backgroundColor: Color(0xFF212121),
+          foregroundColor: Colors.white,
+          titleTextStyle: TextStyle(
+            fontSize: 22,
+            fontWeight: FontWeight.bold,
+            color: Colors.white,
+          ),
+        ),
+        dividerTheme: const DividerThemeData(
+          color: Color(0xFF424242),
+          thickness: 1,
+        ),
         textTheme: const TextTheme(
-          titleLarge: TextStyle(fontSize: 26, fontWeight: FontWeight.bold),
-          titleMedium: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-          bodyLarge: TextStyle(fontSize: 18),
-          bodyMedium: TextStyle(fontSize: 17),
-          labelLarge: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+          titleLarge: TextStyle(
+            fontSize: 26,
+            fontWeight: FontWeight.bold,
+            color: Colors.white,
+          ),
+          titleMedium: TextStyle(
+            fontSize: 20,
+            fontWeight: FontWeight.bold,
+            color: Colors.white,
+          ),
+          bodyLarge: TextStyle(fontSize: 18, color: Colors.white),
+          bodyMedium: TextStyle(fontSize: 17, color: Colors.white70),
+          labelLarge: TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.bold,
+            color: Colors.white,
+          ),
         ),
         elevatedButtonTheme: ElevatedButtonThemeData(
           style: ElevatedButton.styleFrom(
@@ -48,6 +73,18 @@ class PlaPembacaLayarApp extends StatelessWidget {
           style: OutlinedButton.styleFrom(
             minimumSize: const Size(double.infinity, 60),
             textStyle: const TextStyle(fontSize: 19),
+          ),
+        ),
+        filledButtonTheme: FilledButtonThemeData(
+          style: FilledButton.styleFrom(
+            minimumSize: const Size(double.infinity, 60),
+            textStyle: const TextStyle(fontSize: 19),
+          ),
+        ),
+        checkboxTheme: CheckboxThemeData(
+          side: const BorderSide(color: Colors.white, width: 2),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(2),
           ),
         ),
       ),
@@ -64,7 +101,6 @@ class MainShell extends StatefulWidget {
 }
 
 class _MainShellState extends State<MainShell> {
-  int _index = 0;
   ReaderSettings? _settings;
 
   @override
@@ -99,17 +135,6 @@ class _MainShellState extends State<MainShell> {
       );
     }
 
-    final List<Widget> pages = <Widget>[
-      HomeScreen(settings: settings, onSettingsChanged: _refreshSettings),
-      SettingsScreen(settings: settings, onSettingsChanged: _refreshSettings),
-      const GesturesScreen(),
-      const HelpScreen(),
-      AboutScreen(
-        settings: settings,
-        onSettingsChanged: _refreshSettings,
-      ),
-    ];
-
     // Pengungkapan jelas (prominent disclosure): sebelum memakai
     // aplikasi, pengguna harus membaca dan menyetujui layar "Izin &
     // Kenapa Diperlukan". Tanpa persetujuan itu layanan tidak boleh
@@ -123,41 +148,13 @@ class _MainShellState extends State<MainShell> {
       );
     }
 
-    return Scaffold(
-      body: pages[_index],
-      bottomNavigationBar: Semantics(
-        label: 'Menu utama',
-        child: NavigationBar(
-          selectedIndex: _index,
-          onDestinationSelected: (int value) {
-            setState(() {
-              _index = value;
-            });
-          },
-          destinations: const <NavigationDestination>[
-            NavigationDestination(
-              icon: Icon(Icons.home),
-              label: 'Beranda',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.settings),
-              label: 'Pengaturan',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.gesture),
-              label: 'Gerakan',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.help_outline),
-              label: 'Panduan',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.info_outline),
-              label: 'Tentang',
-            ),
-          ],
-        ),
-      ),
+    // Beranda adalah daftar menu itu sendiri, seperti aplikasi
+    // YouTube dan seperti Beranda Jieshuo: TIDAK ADA tab bawah dan
+    // TIDAK ADA tombol "Beranda" terpisah. Dari layar mana pun,
+    // tombol kembali membawa ke daftar Beranda ini.
+    return HomeScreen(
+      settings: settings,
+      onSettingsChanged: _refreshSettings,
     );
   }
 }

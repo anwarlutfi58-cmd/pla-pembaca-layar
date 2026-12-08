@@ -2,10 +2,14 @@ package id.pla.pembacalayar
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
+import android.speech.tts.TextToSpeech
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -155,15 +159,317 @@ class MainActivity : FlutterActivity() {
                     saveBoolean("notification_voice", value)
                     result.success(null)
                 }
+                "getTtsEngines" -> {
+                    result.success(getTtsEngines())
+                }
+                "openTtsSettings" -> {
+                    openTtsSettings()
+                    result.success(null)
+                }
+                "setTtsEngine" -> {
+                    val value = call.argument<String>("package") ?: ""
+                    PlaScreenReaderService.setTtsEngineExternal(value)
+                    result.success(null)
+                }
+                "isLanguageAvailable" -> {
+                    val value = call.argument<String>("language") ?: "id-ID"
+                    checkLanguageAvailable(value, result)
+                }
+                "setSecondaryLanguage" -> {
+                    val value = call.argument<String>("language") ?: "en-US"
+                    saveString("secondary_language", value)
+                    result.success(null)
+                }
+                "setSingleTtsEngine" -> {
+                    val value = call.argument<Boolean>("enabled") ?: true
+                    saveBoolean("single_tts_engine", value)
+                    result.success(null)
+                }
+                "setDuckAudio" -> {
+                    val value = call.argument<Boolean>("enabled") ?: false
+                    saveBoolean("duck_audio", value)
+                    result.success(null)
+                }
+                "setAccessibilityVolume" -> {
+                    val value = call.argument<Boolean>("enabled") ?: false
+                    saveBoolean("accessibility_volume", value)
+                    result.success(null)
+                }
+                "setProximitySensor" -> {
+                    val value = call.argument<Boolean>("enabled") ?: false
+                    saveBoolean("proximity_sensor", value)
+                    result.success(null)
+                }
+                "setTouchToStop" -> {
+                    val value = call.argument<Boolean>("enabled") ?: false
+                    saveBoolean("touch_to_stop", value)
+                    result.success(null)
+                }
+                "setEmojiMode" -> {
+                    val value = call.argument<Int>("mode") ?: 0
+                    saveInt("emoji_mode", value)
+                    result.success(null)
+                }
+                "setReadCustomLabels" -> {
+                    val value = call.argument<Boolean>("enabled") ?: false
+                    saveBoolean("read_custom_labels", value)
+                    result.success(null)
+                }
+                "setReadListItems" -> {
+                    val value = call.argument<Boolean>("enabled") ?: false
+                    saveBoolean("read_list_items", value)
+                    result.success(null)
+                }
+                "setReadHints" -> {
+                    val value = call.argument<Boolean>("enabled") ?: true
+                    saveInt("verbosity", if (value) 1 else 0)
+                    result.success(null)
+                }
+                "testEarcon" -> {
+                    PlaScreenReaderService.beepExternal()
+                    result.success(null)
+                }
+                "testSound" -> {
+                    val kind = call.argument<String>("kind") ?: "next"
+                    PlaScreenReaderService.playSoundExternal(kind)
+                    result.success(null)
+                }
+                "setSoundTheme" -> {
+                    val value = call.argument<String>("theme") ?: "Gamelan"
+                    saveString("sound_theme", value)
+                    result.success(null)
+                }
+                "setSoundThemeVolume" -> {
+                    val value = call.argument<Int>("volume") ?: 60
+                    saveInt("sound_theme_volume", value)
+                    result.success(null)
+                }
+                "setVibrationFeedback" -> {
+                    val value = call.argument<Boolean>("enabled") ?: true
+                    saveBoolean("vibration_feedback", value)
+                    result.success(null)
+                }
+                "setVibrationIntensity" -> {
+                    val value = call.argument<Int>("level") ?: 0
+                    saveInt("vibration_intensity", value)
+                    result.success(null)
+                }
+                "setPageNavType" -> {
+                    val value = call.argument<Int>("type") ?: 0
+                    saveInt("page_nav_type", value)
+                    result.success(null)
+                }
+                "setViewNavType" -> {
+                    val value = call.argument<Int>("type") ?: 0
+                    saveInt("view_nav_type", value)
+                    result.success(null)
+                }
+                "setKeepNavType" -> {
+                    val value = call.argument<Boolean>("enabled") ?: false
+                    saveBoolean("keep_nav_type", value)
+                    result.success(null)
+                }
+                "setMultipartGestures" -> {
+                    val value = call.argument<Boolean>("enabled") ?: true
+                    saveBoolean("multipart_gestures", value)
+                    result.success(null)
+                }
+                "setScrollAnnounce" -> {
+                    val value = call.argument<Boolean>("enabled") ?: true
+                    saveBoolean("scroll_announce", value)
+                    result.success(null)
+                }
+                "setAutoReadChat" -> {
+                    val value = call.argument<Boolean>("enabled") ?: false
+                    saveBoolean("auto_read_chat", value)
+                    result.success(null)
+                }
+                "setGestureTheme" -> {
+                    val value = call.argument<String>("theme") ?: ""
+                    saveString("gesture_theme", value)
+                    result.success(null)
+                }
+                "setPref" -> {
+                    val key = call.argument<String>("key") ?: ""
+                    val value: Any? = call.argument<Any>("value")
+                    if (key.isBlank() || value == null) {
+                        result.success(null)
+                    } else {
+                        when (value) {
+                            is Boolean -> saveBoolean(key, value)
+                            is Int -> saveInt(key, value)
+                            is Double -> saveFloat(key, value.toFloat())
+                            is String -> saveString(key, value)
+                            else -> result.success(null)
+                        }
+                        result.success(null)
+                    }
+                }
+                "dpad" -> {
+                    val direction = call.argument<String>("direction") ?: ""
+                    PlaScreenReaderService.dpadExternal(direction)
+                    result.success(null)
+                }
+                "ensureMicrophonePermission" -> {
+                    ensureMicrophonePermission(result)
+                }
+                "getTranslationLanguages" -> {
+                    PlaTranslator.getLanguages(this, result)
+                }
+                "getTranslationModelStatus" -> {
+                    val languages =
+                        call.argument<List<String>>("codes")
+                            ?: emptyList()
+                    PlaTranslator.getModelStatus(this, languages, result)
+                }
+                "downloadTranslationModel" -> {
+                    val language = call.argument<String>("code") ?: ""
+                    PlaTranslator.downloadModel(this, language, result)
+                }
+                "deleteTranslationModel" -> {
+                    val language = call.argument<String>("code") ?: ""
+                    PlaTranslator.deleteModel(this, language, result)
+                }
+                "translateText" -> {
+                    val text = call.argument<String>("text") ?: ""
+                    val from = call.argument<String>("source") ?: "id"
+                    val to = call.argument<String>("target") ?: "en"
+                    PlaTranslator.translate(this, text, from, to, result)
+                }
                 else -> result.notImplemented()
             }
         }
+    }
+
+    private var pendingMicResult: MethodChannel.Result? = null
+
+    /** Pastikan izin mikrofon diberikan (untuk Dikte Suara). */
+    private fun ensureMicrophonePermission(result: MethodChannel.Result) {
+        if (checkSelfPermission(
+                android.Manifest.permission.RECORD_AUDIO,
+            ) == PackageManager.PERMISSION_GRANTED
+        ) {
+            result.success(true)
+            return
+        }
+        pendingMicResult = result
+        requestPermissions(
+            arrayOf(android.Manifest.permission.RECORD_AUDIO),
+            REQUEST_MIC_PERMISSION,
+        )
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQUEST_MIC_PERMISSION) {
+            val granted = grantResults.isNotEmpty() &&
+                grantResults[0] == PackageManager.PERMISSION_GRANTED
+            pendingMicResult?.success(granted)
+            pendingMicResult = null
+        }
+    }
+
+    companion object {
+        private const val REQUEST_MIC_PERMISSION = 1001
     }
 
     private fun prefs() = getSharedPreferences(
         PlaScreenReaderService.PREFS_NAME,
         Context.MODE_PRIVATE,
     )
+
+    /** Daftar mesin TTS yang terpasang, dari PackageManager: layanan
+     * dengan aksi TTS_SERVICE. Tiap entri: nama paket dan label. */
+    private fun getTtsEngines(): List<Map<String, String>> {
+        val out = mutableListOf<Map<String, String>>()
+        try {
+            val intent = Intent(TextToSpeech.Engine.INTENT_ACTION_TTS_SERVICE)
+            val services = packageManager.queryIntentServices(
+                intent,
+                PackageManager.GET_META_DATA,
+            )
+            for (info in services) {
+                val pkg = info.serviceInfo.packageName
+                val label = try {
+                    info.loadLabel(packageManager).toString()
+                } catch (_: Exception) {
+                    pkg
+                }
+                out.add(mapOf("package" to pkg, "label" to label))
+            }
+        } catch (_: Exception) {
+        }
+        return out.sortedBy { it["label"] ?: "" }
+    }
+
+    private fun openTtsSettings() {
+        try {
+            startActivity(Intent("com.android.settings.TTS_SETTINGS"))
+        } catch (_: Exception) {
+            try {
+                startActivity(Intent(Settings.ACTION_SETTINGS))
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    /** Periksa apakah bahasa didukung mesin TTS sistem, memakai mesin
+     * TTS sementara yang langsung dimatikan sesudahnya. Jawaban
+     * dibatasi 3 detik supaya tidak menggantung. */
+    private fun checkLanguageAvailable(
+        languageTag: String,
+        result: MethodChannel.Result,
+    ) {
+        var answered = false
+        var checker: TextToSpeech? = null
+        val handler = Handler(Looper.getMainLooper())
+        val timeout = Runnable {
+            if (!answered) {
+                answered = true
+                checker?.shutdown()
+                result.success(false)
+            }
+        }
+        handler.postDelayed(timeout, 3000)
+        try {
+            checker = TextToSpeech(this) { status ->
+                if (answered) {
+                    return@TextToSpeech
+                }
+                answered = true
+                handler.removeCallbacks(timeout)
+                var ok = false
+                if (status == TextToSpeech.SUCCESS) {
+                    try {
+                        val parts = languageTag.split("-", "_")
+                        val locale = if (parts.size >= 2) {
+                            java.util.Locale(parts[0], parts[1])
+                        } else {
+                            java.util.Locale(parts[0])
+                        }
+                        val engine = checker
+                        ok = engine != null &&
+                            engine.isLanguageAvailable(locale) >=
+                            TextToSpeech.LANG_AVAILABLE
+                    } catch (_: Exception) {
+                        ok = false
+                    }
+                }
+                checker?.shutdown()
+                result.success(ok)
+            }
+        } catch (_: Exception) {
+            if (!answered) {
+                answered = true
+                handler.removeCallbacks(timeout)
+                result.success(false)
+            }
+        }
+    }
 
     private fun saveFloat(key: String, value: Float) {
         prefs().edit().putFloat(key, value).apply()

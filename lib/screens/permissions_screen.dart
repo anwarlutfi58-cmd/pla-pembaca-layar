@@ -88,6 +88,23 @@ const List<_PermissionItem> _permissions = <_PermissionItem>[
     dataNote: 'Hanya memeriksa apakah layanan masih aktif. Tidak '
         'mengumpulkan data.',
   ),
+  _PermissionItem(
+    title: '6. Mikrofon (hanya bila memakai Dikte Suara)',
+    why: 'Supaya gerakan "Dikte suara" bisa mendengarkan suara pengguna '
+        'dan membacakan hasil yang dikenali. Izin ini hanya diminta saat '
+        'Dikte Suara pertama kali dipakai; tanpa memakainya, mikrofon '
+        'tidak pernah dihidupkan.',
+    dataNote: 'Suara dikenali oleh layanan pengenal suara sistem di HP '
+        'ini. Aplikasi tidak merekam dan tidak menyimpan suara.',
+  ),
+  _PermissionItem(
+    title: '7. Internet (hanya untuk unduh model terjemahan)',
+    why: 'Supaya model bahasa terjemahan bisa diunduh saat pengguna '
+        'memilih bahasa di layar Terjemahan. Sesudah model diunduh, '
+        'terjemahan jalan offline tanpa internet.',
+    dataNote: 'Hanya dipakai untuk mengunduh model bahasa. Isi layar dan '
+        'suara tidak dikirim ke internet.',
+  ),
 ];
 
 class _PermissionsScreenState extends State<PermissionsScreen> {

@@ -60,23 +60,62 @@ class GesturesScreen extends StatelessWidget {
     },
     {
       'gesture': 'Geser kiri lalu kanan',
-      'action': 'Kembali ke Beranda.',
+      'action': 'Gulir ke bawah.',
     },
     {
       'gesture': 'Geser kanan lalu kiri',
-      'action': 'Membuka aplikasi terakhir.',
+      'action': 'Gulir ke atas.',
     },
     {
       'gesture': 'Geser atas lalu bawah',
-      'action': 'Pindah ke paling atas layar.',
+      'action': 'Bersihkan: hentikan ucapan, tutup menu, dan kembalikan '
+          'fokus.',
     },
     {
       'gesture': 'Geser bawah lalu atas',
-      'action': 'Pindah ke paling bawah layar.',
+      'action': 'Ketuk (mengaktifkan elemen yang sedang difokus).',
+    },
+    {
+      'gesture': 'Geser kiri lalu atas',
+      'action': 'Dikte suara: kenali ucapan lewat pengenalan suara.',
+    },
+    {
+      'gesture': 'Geser kiri lalu bawah',
+      'action': 'Membaca pesan obrolan otomatis: hidupkan atau matikan.',
     },
     {
       'gesture': 'Geser kanan lalu atas',
-      'action': 'Membaca seluruh layar dari atas.',
+      'action': 'Baca seluruh layar dari atas.',
+    },
+    {
+      'gesture': 'Geser kanan lalu bawah',
+      'action': 'Buka panel pemberitahuan.',
+    },
+    {
+      'gesture': 'Geser atas lalu kiri',
+      'action': 'Membuka menu tambahan.',
+    },
+    {
+      'gesture': 'Geser atas lalu kanan',
+      'action': 'Membuka menu aksi elemen.',
+    },
+    {
+      'gesture': 'Geser bawah lalu kiri',
+      'action': 'Asisten suara (belum tersedia di versi ini).',
+    },
+    {
+      'gesture': 'Geser bawah lalu kanan',
+      'action': 'Membuka menu global.',
+    },
+    {
+      'gesture': 'Ketuk dan tahan',
+      'action': 'Membuka menu tindakan (bila "Tampilkan menu tindakan '
+          'saat ditekan lama" dihidupkan).',
+    },
+    {
+      'gesture': 'Tombol panah keyboard (atas/bawah/kiri/kanan)',
+      'action': 'Memindahkan fokus. Panel panah di layar tersedia di '
+          '"Plugin dan peralatan" untuk HP tanpa keyboard.',
     },
     {
       'gesture': 'Menu global, lalu "Gulir ke bawah" atau "Gulir ke atas"',

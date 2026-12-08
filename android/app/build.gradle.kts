@@ -4,6 +4,13 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+dependencies {
+    // Terjemahan lokal di perangkat (ML Kit Translate, on-device):
+    // model bahasa diunduh per bahasa saat pengguna memilihnya, lalu
+    // terjemahan jalan offline tanpa internet dan tanpa server cloud.
+    implementation("com.google.mlkit:translate:17.0.3")
+}
+
 android {
     namespace = "id.pla.pembacalayar"
     compileSdk = flutter.compileSdkVersion

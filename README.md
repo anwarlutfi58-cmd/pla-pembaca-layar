@@ -53,31 +53,61 @@ Cara-cara di atas tidak menjamin Play Protect tidak akan bertanya lagi; Play Pro
 | Geser atas lalu kanan | Menu aksi elemen |
 | Geser atas lalu kiri | Menu tambahan |
 | Geser bawah lalu kiri | Asisten suara (belum tersedia) |
-| Geser kiri lalu kanan | Beranda |
-| Geser kanan lalu kiri | Aplikasi terakhir |
-| Geser atas lalu bawah | Paling atas layar |
-| Geser bawah lalu atas | Paling bawah layar |
+| Geser kiri lalu kanan | Gulir ke bawah |
+| Geser kanan lalu kiri | Gulir ke atas |
+| Geser atas lalu bawah | Bersihkan (hentikan ucapan, tutup menu, kembalikan fokus) |
+| Geser bawah lalu atas | Ketuk (aktifkan elemen yang difokus) |
+| Geser kiri lalu atas | Dikte suara |
+| Geser kiri lalu bawah | Membaca pesan obrolan otomatis (hidup/mati) |
 | Geser kanan lalu atas | Baca seluruh layar |
+| Geser kanan lalu bawah | Buka panel pemberitahuan |
+| Ketuk dan tahan | Menu tindakan (bila dihidupkan di Pengaturan tindakan ketuk) |
+| Tombol panah keyboard (atas/bawah/kiri/kanan) | Memindahkan fokus; panel panah di layar tersedia di "Plugin dan peralatan" untuk HP tanpa keyboard |
 | Menu global, lalu "Gulir ke bawah" / "Gulir ke atas" | Menggulir layar (geser dua jari belum didukung di versi ini, karena konstanta gerakannya belum ada di SDK yang dipakai) |
 
 **Menu global** (geser bawah lalu kanan): Pengaturan suara, Pengaturan aplikasi, Baca seluruh layar, Baca jam dan baterai, Gulir ke bawah, Gulir ke atas, Kembali, Beranda, Berhenti membaca.
 
 **Menu aksi** (geser atas lalu kanan, pada elemen yang difokus): Aktifkan, Salin teks elemen, Baca teks elemen, Baca huruf per huruf.
 
+**Menu papan klip** (gerakan "Menu papan klip" dari tema gerakan): Salin teks elemen, Baca teks elemen.
+
 **Mode baca:** huruf, kata, atau baris. Dalam skema gerakan yang dibalik, geser atas/bawah mengganti mode baca; dalam skema CSR bawaan, mode baca diganti lewat menu aksi atau Pengaturan. Saklar **Balik gerakan** di Pengaturan menukar ke gaya TalkBack (geser kanan/kiri = berikut/sebelumnya).
 
-## Pengaturan
+## Beranda dan Pengaturan
 
-- **Kecepatan bicara** 0,5–2,0 kali.
-- **Nada suara** 0,5–1,5.
-- **Volume suara** 10–100 persen.
-- **Bahasa suara:** Indonesia atau Inggris.
-- **Mode baca:** huruf, kata, baris.
-- **Keluasan bacaan:** label saja, atau label dan petunjuk.
-- **Suara penanda (earcon):** bunyi pendek saat pindah elemen.
-- **Balik gerakan:** skema gerakan ala TalkBack.
-- **Bacakan notifikasi otomatis:** notifikasi yang masuk dibacakan saat datang.
-- **Suara berbeda untuk notifikasi:** notifikasi dibacakan dengan nada lebih tinggi, seperti TTS per skenario di CSR, supaya tidak tercampur dengan bacaan layar utama.
+Beranda aplikasi adalah daftar menu rapi seperti Beranda Jieshuo — **tanpa tombol Beranda terpisah**; tombol kembali dari layar mana pun membawa ke daftar ini:
+
+Pengaturan umum, Pengaturan teks ke ucapan, Pengaturan umpan balik, Pengaturan tindakan, Pengaturan pengucapan konten, Pengaturan pemberitahuan, Pengaturan lanjutan, Ekstensi, Plugin dan peralatan, Unduh fitur tambahan, Pengaturan lainnya, Pengaturan aksesibilitas, Pusat pengguna, Bantuan dan umpan balik. Di atas daftar hanya ada satu kartu status layanan yang singkat.
+
+- **Pengaturan umum:** kecepatan dan volume TTS, baca petunjuk, baca daftar item, baca notifikasi, skema gerakan.
+- **Pengaturan teks ke ucapan:** mesin TTS utama (dipilih dari mesin yang terpasang di HP), mesin TTS sekunder, kecepatan, volume, nada, pengecilan audio, volume aksesibilitas, sensor kedekatan, sentuh layar untuk menghentikan ucapan, mode baca emoji, label buatan.
+- **Pengaturan umpan balik:** umpan balik suara, volume tema suara, tema suara **Gamelan** (nada gong dan bonang pendek buatan aplikasi, 1–2 detik) atau **Standar** (bip sistem), kelola tema suara, umpan balik getaran, intensitas getaran (Kecil/Sedang/Besar), dan pola getaran per kejadian — Halus, Pendek, Panjang, Ganda, Panjang-Halus.
+- **Pengaturan tindakan:** Gestur Default (jenis navigasi halaman/tampilan, tetap pada jenis navigasi, gerakan alternatif, multipart), editor tema gerakan **kustom** (ubah fungsi tiap gerakan, SIMPAN dan BAGIKAN sebagai teks), deskripsi gerakan, pengguliran, tindakan ketuk (ketuk sekali, angkat jari, sentuhan langsung, menu saat ditekan lama), dan tombol pintasan (volume, panah, headset).
+- **Pengaturan pengucapan konten:** petunjuk, daftar, pengucapan label (jenis elemen, tebak label dari ID, indeks, petunjuk kotak edit, status dulu — semuanya benar-benar memengaruhi cara layanan membacakan), konten yang berubah, baca otomatis, kondisi layar, panggilan, kamus, penyaringan konten, konten fokus, dan **Terjemahan**.
+- **Pengaturan pemberitahuan:** bacakan notifikasi otomatis, bacakan pesan obrolan otomatis, suara berbeda untuk notifikasi.
+- **Pengaturan lanjutan:** perlindungan latar belakang (status layanan, notifikasi tetap, pengecualian baterai) ditambah jelajahi lebih banyak fokus, mode kecepatan, navigasi loop, prompt kosong sebelum loop, penjelajahan web baru, gulir otomatis, pengalihan jendela otomatis, dan mode penelusuran object.
+- **Unduh fitur tambahan:** Terjemahan lokal (lihat di bawah).
+
+## Terjemahan lokal (ML Kit Translate, on-device)
+
+Terjemahan memakai **ML Kit Translate** (`com.google.mlkit:translate:17.0.3`) yang berjalan di HP, tanpa server berbayar dan tanpa mengirim teks ke pihak ketiga. Semua bahasa yang didukung ML Kit tersedia (sekitar 60 bahasa, antara lain Indonesia, Inggris, Jawa, Sunda, Arab, Mandarin, Jepang, Korea, Belanda, Jerman, Prancis, Spanyol, Portugis, Rusia, Turki, Hindi, dan Tamil — daftar lengkap ditampilkan di layar Terjemahan).
+
+Cara memakai: buka **Unduh fitur tambahan** di Beranda (atau **Terjemahan** di Pengaturan pengucapan konten), ketuk bahasa untuk mengunduh modelnya (butuh internet sekali saat mengunduh), sesudah model diunduh terjemahan jalan **offline**. Ketuk bahasa yang sudah diunduh untuk menghapus modelnya bila tidak dipakai. Jujur: kualitasnya terjemahan mesin lokal, bukan penerjemah manusia; dan mengunduh satu bahasa juga mengunduh pasangan modelnya dengan bahasa Inggris (cara kerja ML Kit).
+
+## Suara gamelan dan getaran
+
+Suara umpan balik dibuat sendiri oleh aplikasi dengan sintesis gelombang (Python, tanpa audio berhak cipta), disimpan sebagai berkas WAV kecil di `android/app/src/main/res/raw/`, dan dimainkan dengan SoundPool saat navigasi:
+
+| Berkas | Durasi | Dipakai untuk |
+|---|---|---|
+| `gamelan_next.wav` | 1,25 detik | Pindah ke item berikutnya (nada naik) |
+| `gamelan_prev.wav` | 1,25 detik | Pindah ke item sebelumnya (nada turun) |
+| `gamelan_select.wav` | 1,60 detik | Aktifkan/pilih (gong) |
+| `gamelan_back.wav` | 1,00 detik | Kembali/menutup menu |
+| `gamelan_error.wav` | 0,90 detik | Kesalahan (nada rendah) |
+| `gamelan_notify.wav` | 1,20 detik | Notifikasi masuk (dua nada lonceng) |
+
+Suara dihormati oleh pengaturan "Gunakan umpan balik suara": bila dimatikan, tidak ada suara. Getaran memakai `Vibrator`/`VibrationEffect` di layanan native, dengan pola per kejadian yang bisa dipilih (Halus 20 ms, Pendek 40 ms, Panjang 150 ms, Ganda dua kali getar, Panjang-Halus 150 ms lembut) dan intensitas Kecil/Sedang/Besar yang memengaruhi kuatnya getaran; di HP lama ada fallback ke getaran biasa.
 
 ## Menjaga layanan tetap hidup (perlindungan latar belakang)
 
@@ -95,8 +125,8 @@ Jujur: siklus hidup `AccessibilityService` dimiliki sistem Android. `START_STICK
 
 - **Ucapan baru memotong ucapan lama.** Antrean TTS memakai `QUEUE_FLUSH` untuk elemen baru, jadi ucapan lama tidak menumpuk dan respons terasa cepat seperti CSR.
 - **Tidak ada polling.** Semua kerja dipicu peristiwa aksesibilitas saja; layanan tidak memeriksa layar terus-menerus.
-- **Daftar elemen dihitung di benang latar** (`HandlerThread`), bukan di benang utama, dan dibatasi (kedalaman paling banyak 20, paling banyak 500 elemen) supaya layar yang sangat besar tidak membuat lambat.
-- **Daftar elemen hanya dibangun ulang saat isi jendela berubah**, dengan jeda paling cepat 250 ms.
+- **Daftar elemen dihitung di benang latar** (`HandlerThread`), bukan di benang utama, dan dibatasi (kedalaman paling banyak 20, paling banyak 500 elemen; bila "Jelajahi lebih banyak fokus" dihidupkan: kedalaman 30, paling banyak 1000 elemen) supaya layar yang sangat besar tidak membuat lambat.
+- **Daftar elemen hanya dibangun ulang saat isi jendela berubah**, dengan jeda paling cepat 250 ms (100 ms bila "Mode kecepatan" dihidupkan).
 - **Satu mesin TTS dipakai bersama** untuk semua ucapan; tidak ada mesin baru setiap kali membacakan.
 - **Tidak ada kerja berat di latar belakang** selain yang diperlukan untuk membaca layar.
 
@@ -108,7 +138,7 @@ Jujur: siklus hidup `AccessibilityService` dimiliki sistem Android. `START_STICK
 | Gerakan | Skema CSR, bisa dibalik ala TalkBack | Skema TalkBack |
 | Menu | Menu global dan menu aksi ala CSR | Menu TalkBack |
 | TTS per skenario | Notifikasi bisa memakai suara berbeda | Terbatas |
-| OCR / AI | Belum ada (direncanakan) | Ada sebagian |
+| OCR / AI | Terjemahan lokal ada; OCR belum ada | Ada sebagian |
 | Dukungan | Proyek kecil, fokus pada kecepatan | Dukungan resmi Google |
 
 Perbandingan di atas mengikuti pengalaman pengguna yang dilaporkan di sumber di bawah: banyak pengguna melaporkan TalkBack lambat di HP yang kurang kuat, sementara Jieshuo/CSR terasa lebih cepat dan responsif. Hasil di HP masing-masing bisa berbeda.
@@ -117,16 +147,19 @@ Perbandingan di atas mengikuti pengalaman pengguna yang dilaporkan di sumber di 
 
 - Butuh izin aksesibilitas; tanpa itu aplikasi tidak bisa membaca layar.
 - Beberapa aplikasi memblokir layanan aksesibilitas, sehingga isinya tidak bisa dibaca.
-- OCR (membaca teks dari gambar) dan terjemahan otomatis **belum tersedia** di versi ini — keduanya butuh pustaka tambahan dan masih direncanakan. Aplikasi ini tidak berpura-pura sudah punya fitur itu.
+- OCR (membaca teks dari gambar) **belum tersedia** di versi ini — butuh pustaka tambahan dan masih direncanakan. Aplikasi ini tidak berpura-pura sudah punya fitur itu. Terjemahan lokal **sudah tersedia** (lihat di atas).
 - Asisten suara belum tersedia; gerakannya hanya memberitahu bahwa fitur itu belum ada.
 - Layanan aksesibilitas tidak bisa diaktifkan oleh aplikasi sendiri; pengguna harus mengaktifkannya di Pengaturan.
+
+## Yang masih "segera hadir" (jujur)
+
+Fitur berikut ditulis "segera hadir" di aplikasi dan **tidak diklaim sudah ada**: OCR (membaca teks dari gambar), asisten suara, ekstensi, plugin, tema gerakan per-aplikasi, mode permainan, tombol pintasan buatan, gerakan sidik jari, gerakan pinggir layar, gerakan multi jari (dua jari), unduh tema suara tambahan, dan pengecualian efek suara per aplikasi. Mesin TTS Xunfei/eSpeak/SmartVoice tidak ditampilkan karena tidak ada di HP — yang ditampilkan hanya mesin TTS yang benar-benar terpasang.
 
 ## Rencana berikutnya
 
 - OCR: membaca teks dari gambar dan layar yang tidak bisa dibaca langsung.
-- Terjemahan otomatis untuk teks yang dibaca.
 - Asisten suara.
-- Skema suara (sound scheme) yang bisa dipilih.
+- Tema suara tambahan yang bisa diunduh.
 
 ## Riset CSR (sumber)
 
@@ -136,6 +169,19 @@ Fitur dan gerakan di aplikasi ini ditiru dari CSR (Commentary Screen Reader / Ji
 2. **Accessible Android — "Switching from TalkBack to Jieshuo"** (30 Oktober 2024) — cara memasang Jieshuo, layanan "Jieshuo Helper Service", dan pengaturan TTS. https://accessibleandroid.com/switching-from-talkback-to-jieshuo-navigating-the-world-with-a-new-accessibility-lens/
 3. **Accessible Android — "Comparing TalkBack and Jieshuo"** (30 April 2024) — kelebihan Jieshuo (fitur lengkap, kustomisasi, mode jelajah, kecepatan dan respons lebih baik dari TalkBack) dan kekurangannya. https://accessibleandroid.com/comparing-talkback-and-jieshuo-strengths-and-weaknesses-of-two-screen-readers/
 4. **Accessible Android — "Scenario-Adaptive TTS Configurations in Jieshuo Screen Reader"** (10 Oktober 2024) — pengaturan TTS per skenario: notifikasi, mode baca, pesan chat, jelajah otomatis, baca huruf per huruf, info penelepon, pengumuman waktu. https://accessibleandroid.com/scenario-adaptive-tts-configurations-in-jieshuo-screen-reader/
+5. **Dokumentasi ML Kit Translate (Google)** — terjemahan on-device: model bahasa diunduh per bahasa, terjemahan jalan offline sesudah model diunduh, tanpa server pihak ketiga. https://developers.google.com/ml-kit/language/translation/android
+
+### Yang dilengkapi dari hasil riset ini
+
+- **Struktur Beranda seperti Jieshuo:** Beranda adalah daftar menu rapi itu sendiri (14 menu), tanpa tombol Beranda terpisah; kartu status layanan yang singkat di atas daftar.
+- **Pengaturan berkelompok gaya Jieshuo:** Pengaturan umum, Teks ke ucapan (utama dan sekunder), Umpan balik, Tindakan, Pengucapan konten, Pemberitahuan, Lanjutan, Ekstensi, Plugin dan peralatan, Unduh fitur tambahan, Pengaturan lainnya, Pengaturan aksesibilitas, Pusat pengguna, Bantuan dan umpan balik — tiap layar memakai baris judul + nilai di bawah judul, keterangan kecil, kotak centang di kanan, dan garis tepi pada baris terpilih.
+- **Pengaturan Gestur Default dan editor tema gerakan kustom** mengikuti contoh Jieshuo: jenis navigasi halaman/tampilan (Default, Karakter, Kata, Paragraf, Salin), tetap pada jenis navigasi, gerakan alternatif, multipart, waktu tunggu gestur kedua, serta editor "kustom" dengan SIMPAN dan BAGIKAN.
+- **Pengaturan lanjutan** mengikuti contoh Jieshuo: jelajahi lebih banyak fokus, mode kecepatan, navigasi loop, prompt kosong sebelum loop, penjelajahan web baru, gulir otomatis, pengalihan jendela otomatis, mode penelusuran object.
+- **Pengaturan tindakan ketuk dan tombol pintasan** mengikuti contoh Jieshuo: ketuk sekali, angkat jari, sentuhan langsung, menu saat ditekan lama, penundaan sentuh dan tahan, tombol volume sebagai pintasan, tombol headset, dan tombol panah (keyboard fisik/Bluetooth **dan** panel panah di layar).
+- **Pengaturan pengucapan konten dan label** mengikuti contoh Jieshuo: petunjuk, daftar, pengucapan label, konten yang berubah, baca otomatis, kondisi layar, panggilan, kamus, penyaringan konten, konten fokus — dan pengaturan label benar-benar memengaruhi cara layanan membacakan elemen (jenis elemen, tebak label dari ID, indeks, petunjuk kotak edit, status dulu).
+- **TTS per skenario:** notifikasi dan pesan obrolan bisa dibacakan dengan suara berbeda dan diawali kata "Notifikasi." / "Pesan obrolan." / "Panggilan.", mengikuti "Scenario-Adaptive TTS" dari riset.
+- **Pusat Belajar** yang berkelompok: Mulai, Gerakan, Suara, Menu, Lanjutan — menggantikan Panduan lama yang campur aduk.
+- **Terjemahan lokal** dengan ML Kit Translate on-device dan **suara gamelan** pendek (1–2 detik) buatan sendiri sebagai tema suara bawaan.
 
 ## Membangun dari kode
 
@@ -152,21 +198,35 @@ APK hasil build ada di `build/app/outputs/flutter-apk/`: `app-debug.apk` dan `ap
 
 ```text
 lib/
-  main.dart                 # Aplikasi Flutter, navigasi bawah 5 layar
+  main.dart                 # Aplikasi Flutter, Beranda = daftar menu Jieshuo
   models/reader_settings.dart
+  models/gesture_theme.dart      # Tema gerakan kustom (pemetaan + editor)
   services/reader_channel.dart   # MethodChannel "pla_pembaca_layar"
   screens/
-    home_screen.dart        # Status layanan + perlindungan latar belakang
-    settings_screen.dart    # TTS, mode baca, gerakan, notifikasi
+    home_screen.dart        # Beranda: kartu status singkat + 14 menu
+    general_settings_screen.dart # Pengaturan umum
+    tts_settings_screen.dart     # Pengaturan teks ke ucapan (hub)
+    tts_primary_screen.dart      # Teks ke ucapan utama
+    tts_secondary_screen.dart    # Teks ke ucapan sekunder, label, blokir
+    category_settings_screens.dart # Umpan balik, tindakan, konten, notifikasi
+    feedback_detail_screens.dart # Tema suara, kelola tema, pola getaran
+    action_detail_screens.dart   # Gestur Default, editor kustom, ketuk,
+                                 # pintasan, panel panah (D-pad)
+    content_detail_screens.dart  # Petunjuk, daftar, label, kamus,
+                                 # penyaring, fokus, Terjemahan
+    advanced_tools_screens.dart  # Pengaturan lanjutan, peralatan, lainnya
     gestures_screen.dart    # Daftar gerakan ala CSR
-    help_screen.dart        # Panduan dan penyelesaian masalah
+    help_screen.dart        # Pusat Belajar (berkelompok)
     about_screen.dart       # Tentang dan catatan teknis
+    permissions_screen.dart # Izin & Kenapa Diperlukan
 android/app/src/main/
   kotlin/id/pla/pembacalayar/
     MainActivity.kt              # Jembatan MethodChannel
     PlaScreenReaderService.kt    # AccessibilityService (inti pembaca layar)
+    PlaTranslator.kt             # Terjemahan lokal ML Kit Translate
     PlaNotif.kt                  # Notifikasi tetap dan pemberitahuan
     PlaReceivers.kt              # BootReceiver + RestartReceiver
+  res/raw/gamelan_*.wav          # Suara gamelan pendek (1–2 detik)
   res/xml/accessibility_service_config.xml
 ```
 

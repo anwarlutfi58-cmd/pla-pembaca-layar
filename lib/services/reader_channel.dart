@@ -148,4 +148,267 @@ class ReaderChannel {
     await _channel.invokeMethod<void>('setNotificationVoice',
         <String, dynamic>{'enabled': enabled});
   }
+
+  /// Daftar mesin TTS yang terpasang di HP ini. Tiap entri berisi
+  /// 'package' (nama paket) dan 'label' (nama yang ditampilkan).
+  /// Daftar kosong berarti tidak ada mesin TTS yang terdeteksi.
+  static Future<List<Map<String, String>>> getTtsEngines() async {
+    final List<dynamic>? raw =
+        await _channel.invokeMethod<List<dynamic>>('getTtsEngines');
+    if (raw == null) {
+      return <Map<String, String>>[];
+    }
+    return raw
+        .map((dynamic item) => Map<String, dynamic>.from(item as Map))
+        .map((Map<String, dynamic> item) => <String, String>{
+              'package': item['package'] as String? ?? '',
+              'label': item['label'] as String? ?? '',
+            })
+        .where((Map<String, String> item) => item['package']!.isNotEmpty)
+        .toList();
+  }
+
+  /// Pilih mesin TTS utama berdasarkan nama paketnya. Paket kosong
+  /// berarti kembali ke mesin bawaan sistem.
+  static Future<void> setTtsEngine(String packageName) async {
+    await _channel.invokeMethod<void>('setTtsEngine',
+        <String, dynamic>{'package': packageName});
+  }
+
+  /// Buka layar Pengaturan TTS sistem.
+  static Future<void> openTtsSettings() async {
+    await _channel.invokeMethod<void>('openTtsSettings');
+  }
+
+  /// Apakah bahasa ini didukung mesin TTS di HP ini. Bila layanan
+  /// belum berjalan, jawabannya dihitung dari mesin TTS sistem.
+  static Future<bool> isLanguageAvailable(String languageTag) async {
+    final bool? ok = await _channel.invokeMethod<bool>(
+      'isLanguageAvailable',
+      <String, dynamic>{'language': languageTag},
+    );
+    return ok ?? false;
+  }
+
+  static Future<void> setSecondaryLanguage(String language) async {
+    await _channel.invokeMethod<void>('setSecondaryLanguage',
+        <String, dynamic>{'language': language});
+  }
+
+  static Future<void> setSingleTtsEngine(bool enabled) async {
+    await _channel.invokeMethod<void>('setSingleTtsEngine',
+        <String, dynamic>{'enabled': enabled});
+  }
+
+  static Future<void> setDuckAudio(bool enabled) async {
+    await _channel.invokeMethod<void>('setDuckAudio',
+        <String, dynamic>{'enabled': enabled});
+  }
+
+  static Future<void> setAccessibilityVolume(bool enabled) async {
+    await _channel.invokeMethod<void>('setAccessibilityVolume',
+        <String, dynamic>{'enabled': enabled});
+  }
+
+  static Future<void> setProximitySensor(bool enabled) async {
+    await _channel.invokeMethod<void>('setProximitySensor',
+        <String, dynamic>{'enabled': enabled});
+  }
+
+  static Future<void> setTouchToStop(bool enabled) async {
+    await _channel.invokeMethod<void>('setTouchToStop',
+        <String, dynamic>{'enabled': enabled});
+  }
+
+  static Future<void> setEmojiMode(int mode) async {
+    await _channel.invokeMethod<void>('setEmojiMode',
+        <String, dynamic>{'mode': mode});
+  }
+
+  static Future<void> setReadCustomLabels(bool enabled) async {
+    await _channel.invokeMethod<void>('setReadCustomLabels',
+        <String, dynamic>{'enabled': enabled});
+  }
+
+  static Future<void> setReadListItems(bool enabled) async {
+    await _channel.invokeMethod<void>('setReadListItems',
+        <String, dynamic>{'enabled': enabled});
+  }
+
+  static Future<void> setReadHints(bool enabled) async {
+    await _channel.invokeMethod<void>('setReadHints',
+        <String, dynamic>{'enabled': enabled});
+  }
+
+  /// Bunyikan sekali suara penanda (earcon) untuk menguji.
+  static Future<void> testEarcon() async {
+    await _channel.invokeMethod<void>('testEarcon');
+  }
+
+  /// Mainkan satu suara tema untuk menguji: 'next', 'prev',
+  /// 'select', atau 'error'.
+  static Future<void> testSound(String kind) async {
+    await _channel.invokeMethod<void>('testSound',
+        <String, dynamic>{'kind': kind});
+  }
+
+  static Future<void> setSoundTheme(String theme) async {
+    await _channel.invokeMethod<void>('setSoundTheme',
+        <String, dynamic>{'theme': theme});
+  }
+
+  static Future<void> setSoundThemeVolume(int volume) async {
+    await _channel.invokeMethod<void>('setSoundThemeVolume',
+        <String, dynamic>{'volume': volume});
+  }
+
+  static Future<void> setVibrationFeedback(bool enabled) async {
+    await _channel.invokeMethod<void>('setVibrationFeedback',
+        <String, dynamic>{'enabled': enabled});
+  }
+
+  static Future<void> setVibrationIntensity(int level) async {
+    await _channel.invokeMethod<void>('setVibrationIntensity',
+        <String, dynamic>{'level': level});
+  }
+
+  static Future<void> setPageNavType(int type) async {
+    await _channel.invokeMethod<void>('setPageNavType',
+        <String, dynamic>{'type': type});
+  }
+
+  static Future<void> setViewNavType(int type) async {
+    await _channel.invokeMethod<void>('setViewNavType',
+        <String, dynamic>{'type': type});
+  }
+
+  static Future<void> setKeepNavType(bool enabled) async {
+    await _channel.invokeMethod<void>('setKeepNavType',
+        <String, dynamic>{'enabled': enabled});
+  }
+
+  static Future<void> setMultipartGestures(bool enabled) async {
+    await _channel.invokeMethod<void>('setMultipartGestures',
+        <String, dynamic>{'enabled': enabled});
+  }
+
+  static Future<void> setScrollAnnounce(bool enabled) async {
+    await _channel.invokeMethod<void>('setScrollAnnounce',
+        <String, dynamic>{'enabled': enabled});
+  }
+
+  static Future<void> setAutoReadChat(bool enabled) async {
+    await _channel.invokeMethod<void>('setAutoReadChat',
+        <String, dynamic>{'enabled': enabled});
+  }
+
+  /// Kirim tema gerakan kustom (JSON) ke layanan. JSON kosong berarti
+  /// kembali ke tema bawaan.
+  static Future<void> setGestureTheme(String jsonText) async {
+    await _channel.invokeMethod<void>('setGestureTheme',
+        <String, dynamic>{'theme': jsonText});
+  }
+
+  /// Kirim satu pengaturan ke layanan native secara umum (kunci +
+  /// nilai). Dipakai untuk pengaturan baru supaya tidak perlu satu
+  /// metode channel per pengaturan. Nilai boleh bool, int, atau String.
+  static Future<void> setPref(String key, Object value) async {
+    await _channel.invokeMethod<void>('setPref',
+        <String, dynamic>{'key': key, 'value': value});
+  }
+
+  /// Perintah panel panah (D-pad) di layar: 'up', 'down', 'left',
+  /// 'right', 'ok'.
+  static Future<void> dpad(String direction) async {
+    await _channel.invokeMethod<void>('dpad',
+        <String, dynamic>{'direction': direction});
+  }
+
+  /// Minta izin mikrofon (untuk Dikte suara). Mengembalikan true bila
+  /// diizinkan.
+  static Future<bool> ensureMicrophonePermission() async {
+    final bool? ok = await _channel.invokeMethod<bool>(
+      'ensureMicrophonePermission',
+    );
+    return ok ?? false;
+  }
+
+  // ------------------------------------------------------------------
+  // Terjemahan lokal di perangkat (ML Kit Translate, on-device).
+  // ------------------------------------------------------------------
+
+  /// Daftar bahasa yang didukung terjemahan. Tiap entri berisi 'code'
+  /// (misalnya 'id') dan 'name' (nama dalam bahasa Indonesia).
+  static Future<List<Map<String, String>>> getTranslationLanguages() async {
+    final List<dynamic>? raw = await _channel.invokeMethod<List<dynamic>>(
+      'getTranslationLanguages',
+    );
+    if (raw == null) {
+      return <Map<String, String>>[];
+    }
+    return raw
+        .map((dynamic item) => Map<String, dynamic>.from(item as Map))
+        .map((Map<String, String> item) => <String, String>{
+              'code': item['code'] as String? ?? '',
+              'name': item['name'] as String? ?? '',
+            })
+        .where((Map<String, String> item) => item['code']!.isNotEmpty)
+        .toList();
+  }
+
+  /// Status unduhan model tiap bahasa: 'downloaded', 'downloading',
+  /// atau 'not_downloaded'.
+  static Future<Map<String, String>> getTranslationModelStatus(
+    List<String> codes,
+  ) async {
+    final Map<dynamic, dynamic>? raw =
+        await _channel.invokeMethod<Map<dynamic, dynamic>>(
+      'getTranslationModelStatus',
+      <String, dynamic>{'codes': codes},
+    );
+    if (raw == null) {
+      return <String, String>{};
+    }
+    return raw.map(
+      (dynamic key, dynamic value) =>
+          MapEntry(key.toString(), value.toString()),
+    );
+  }
+
+  /// Unduh model bahasa. Mengembalikan true bila unduhan selesai.
+  static Future<bool> downloadTranslationModel(String code) async {
+    final bool? ok = await _channel.invokeMethod<bool>(
+      'downloadTranslationModel',
+      <String, dynamic>{'code': code},
+    );
+    return ok ?? false;
+  }
+
+  /// Hapus model bahasa yang sudah diunduh.
+  static Future<bool> deleteTranslationModel(String code) async {
+    final bool? ok = await _channel.invokeMethod<bool>(
+      'deleteTranslationModel',
+      <String, dynamic>{'code': code},
+    );
+    return ok ?? false;
+  }
+
+  /// Terjemahkan teks. Model bahasa sumber dan tujuan harus sudah
+  /// diunduh dulu; bila belum, metode ini mengunduhnya dulu lalu
+  /// menerjemahkan. Mengembalikan teks terjemahan, atau null bila gagal.
+  static Future<String?> translateText(
+    String text,
+    String sourceCode,
+    String targetCode,
+  ) async {
+    final String? out = await _channel.invokeMethod<String>(
+      'translateText',
+      <String, dynamic>{
+        'text': text,
+        'source': sourceCode,
+        'target': targetCode,
+      },
+    );
+    return out;
+  }
 }

@@ -15,6 +15,13 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- INTERNET: hanya untuk mengunduh model bahasa terjemahan ML Kit
+         saat pengguna memilih bahasa; terjemahan sendiri jalan offline. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- RECORD_AUDIO: hanya untuk "Dikte suara" (gerakan), bila pengguna
+         memakainya. Izin ini diminta saat pertama kali dipakai, dan
+         dijelaskan di layar "Izin & Kenapa Diperlukan". -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
     <application
         android:label="PLA Pembaca Layar"

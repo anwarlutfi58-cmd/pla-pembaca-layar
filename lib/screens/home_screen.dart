@@ -1,10 +1,25 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:pla_pembaca_layar/models/reader_settings.dart';
+import 'package:pla_pembaca_layar/screens/about_screen.dart';
+import 'package:pla_pembaca_layar/screens/advanced_tools_screens.dart';
+import 'package:pla_pembaca_layar/screens/category_settings_screens.dart';
+import 'package:pla_pembaca_layar/screens/content_detail_screens.dart';
+import 'package:pla_pembaca_layar/screens/general_settings_screen.dart';
+import 'package:pla_pembaca_layar/screens/help_screen.dart';
+import 'package:pla_pembaca_layar/screens/tts_settings_screen.dart';
 import 'package:pla_pembaca_layar/services/reader_channel.dart';
+import 'package:pla_pembaca_layar/widgets/jieshuo_list.dart';
 
-/// Beranda: status layanan, status perlindungan latar belakang, tombol
-/// mulai/berhenti membaca, dan jalan pintas ke Pengaturan Aksesibilitas.
+/// Beranda PLA Pembaca Layar — meniru Beranda Jieshuo itu sendiri
+/// (bukan layar Pengaturan): judul aplikasi di atas, lalu daftar menu
+/// yang rapi. TIDAK ADA tombol "Beranda" di navigasi: Beranda ini
+/// adalah daftar menunya, dan tombol kembali dari layar mana pun
+/// membawa ke daftar ini.
+///
+/// Di atas daftar hanya ada satu kartu status layanan yang SINGKAT
+/// (layanan hidup/mati + perlindungan latar belakang), tanpa teks
+/// panjang yang menumpuk.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
     super.key,
@@ -58,31 +73,15 @@ class _HomeScreenState extends State<HomeScreen> {
     try {
       await ReaderChannel.openAccessibilitySettings();
       setState(() {
-        _message =
-            'Layar Aksesibilitas dibuka. Cari "PLA Pembaca Layar" lalu nyalakan.';
+        _message = 'Layar Aksesibilitas dibuka. Cari "PLA Pembaca Layar" '
+            'lalu nyalakan.';
       });
     } on PlatformException {
       setState(() {
-        _message =
-            'Tidak bisa membuka Pengaturan. Buka sendiri: Pengaturan, Aksesibilitas, PLA Pembaca Layar.';
+        _message = 'Tidak bisa membuka Pengaturan. Buka sendiri: '
+            'Pengaturan, Aksesibilitas, PLA Pembaca Layar.';
       });
     }
-  }
-
-  Future<void> _requestBatteryExemption() async {
-    try {
-      await ReaderChannel.requestBatteryExemption();
-      setState(() {
-        _message =
-            'Pilih "Izinkan" pada dialog pengecualian baterai, supaya sistem tidak mematikan layanan.';
-      });
-    } on PlatformException {
-      setState(() {
-        _message =
-            'Tidak bisa membuka dialog baterai. Buka sendiri: Pengaturan, Baterai, PLA Pembaca Layar, lalu pilih "Tidak dioptimalkan".';
-      });
-    }
-    await _refreshStatus();
   }
 
   Future<void> _toggleReading() async {
@@ -118,39 +117,21 @@ class _HomeScreenState extends State<HomeScreen> {
     });
   }
 
-  Future<void> _testVoice() async {
-    try {
-      await ReaderChannel.speak(
-        'Ini suara PLA Pembaca Layar. Kecepatan ${widget.settings.rate.toStringAsFixed(1)}.',
-      );
-    } on PlatformException {
-      setState(() {
-        _message = 'Suara belum bisa dites karena layanan belum aktif.';
-      });
-    }
+  void _open(Widget screen) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (BuildContext context) => screen,
+      ),
+    );
   }
 
-  Widget _statusRow(String label, bool good, String goodText, String badText) {
-    return Padding(
-      padding: const EdgeInsets.only(top: 6),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Icon(
-            good ? Icons.check_circle : Icons.warning,
-            color: good
-                ? const Color(0xFF0B6E4F)
-                : const Color(0xFFB3261E),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              '$label: ${good ? goodText : badText}',
-              style: Theme.of(context).textTheme.bodyLarge,
-            ),
-          ),
-        ],
-      ),
+  Widget _menuRow(String title, VoidCallback onTap) {
+    return JieshuoRow(
+      title: title,
+      onTap: () async {
+        await _refreshStatus();
+        onTap();
+      },
     );
   }
 
@@ -161,174 +142,264 @@ class _HomeScreenState extends State<HomeScreen> {
         _serviceEnabled && _foregroundActive && _batteryExempt;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('PLA Pembaca Layar'),
-      ),
-      body: Semantics(
-        label: 'Beranda PLA Pembaca Layar',
-        child: ListView(
-          padding: const EdgeInsets.all(20),
+        automaticallyImplyLeading: false,
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            Semantics(
-              label: _serviceEnabled
-                  ? 'Status layanan: aktif'
-                  : 'Status layanan: mati',
-              child: Container(
-                padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  color: _serviceEnabled
-                      ? const Color(0xFFE6F4EA)
-                      : const Color(0xFFFDECEA),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                    color: _serviceEnabled
-                        ? const Color(0xFF0B6E4F)
-                        : const Color(0xFFB3261E),
-                    width: 2,
-                  ),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(
-                      _checking
-                          ? 'Memeriksa status layanan...'
-                          : _serviceEnabled
-                              ? 'Layanan AKTIF'
-                              : 'Layanan MATI',
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      _serviceEnabled
-                          ? 'PLA Pembaca Layar sedang membaca layar untukmu.'
-                          : 'Layanan belum diaktifkan. Aktifkan dulu di Pengaturan Aksesibilitas.',
-                      style: Theme.of(context).textTheme.bodyLarge,
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      reading ? 'Membaca: HIDUP' : 'Membaca: MATI',
-                      style: Theme.of(context).textTheme.bodyLarge,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-            Semantics(
-              label: protected
-                  ? 'Perlindungan latar belakang: lengkap'
-                  : 'Perlindungan latar belakang: belum lengkap',
-              child: Container(
-                padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFEAF2F8),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                    color: const Color(0xFF1565C0),
-                    width: 2,
-                  ),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(
-                      'Perlindungan Latar Belakang',
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      'Supaya layanan tidak sering mati sendiri.',
-                      style: Theme.of(context).textTheme.bodyMedium,
-                    ),
-                    _statusRow(
-                      'Layanan hidup',
-                      _serviceEnabled,
-                      'ya',
-                      'tidak',
-                    ),
-                    _statusRow(
-                      'Notifikasi tetap aktif',
-                      _foregroundActive,
-                      'ya',
-                      'tidak',
-                    ),
-                    _statusRow(
-                      'Pengecualian baterai',
-                      _batteryExempt,
-                      'sudah diberikan',
-                      'belum diberikan',
-                    ),
-                    if (!protected) ...<Widget>[
-                      const SizedBox(height: 12),
-                      const Text(
-                        'Kalau pengecualian baterai belum diberikan, sistem '
-                        'bisa mematikan layanan saat HP menghemat baterai.',
-                        style: TextStyle(fontSize: 16),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 20),
-            ElevatedButton(
-              onPressed: _serviceEnabled ? _toggleReading : null,
-              child: Text(
-                widget.settings.readingEnabled
-                    ? 'Berhenti Membaca'
-                    : 'Mulai Membaca',
-              ),
-            ),
-            const SizedBox(height: 12),
-            OutlinedButton(
-              onPressed: _openAccessibilitySettings,
-              child: const Text('Buka Pengaturan Aksesibilitas'),
-            ),
-            const SizedBox(height: 12),
-            OutlinedButton(
-              onPressed: _requestBatteryExemption,
-              child: const Text('Minta Pengecualian Baterai'),
-            ),
-            const SizedBox(height: 12),
-            OutlinedButton(
-              onPressed: _testVoice,
-              child: const Text('Tes Suara'),
-            ),
-            const SizedBox(height: 12),
-            OutlinedButton(
-              onPressed: _refreshStatus,
-              child: const Text('Periksa Status Lagi'),
-            ),
-            if (_message.isNotEmpty) ...<Widget>[
-              const SizedBox(height: 20),
-              Semantics(
-                liveRegion: true,
-                label: _message,
-                child: Text(
-                  _message,
-                  style: Theme.of(context).textTheme.bodyLarge,
-                ),
-              ),
-            ],
-            const SizedBox(height: 24),
+            const Text('PLA Pembaca Layar'),
             Text(
-              'Cara cepat memakai:',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              '1. Nyalakan layanan di Pengaturan Aksesibilitas.\n'
-              '2. Beri pengecualian baterai supaya layanan tidak mati.\n'
-              '3. Tekan Mulai Membaca.\n'
-              '4. Sentuh layar untuk mendengar elemen di bawah jari.\n'
-              '5. Geser bawah untuk elemen berikut, geser atas untuk '
-              'elemen sebelumnya.\n'
-              '6. Ketuk dua kali untuk mengaktifkan elemen.',
-              style: TextStyle(fontSize: 17, height: 1.6),
+              'Versi 1.0.0',
+              style: TextStyle(
+                fontSize: 14,
+                color: Theme.of(context)
+                    .textTheme
+                    .bodyMedium
+                    ?.color
+                    ?.withValues(alpha: 0.7),
+              ),
             ),
           ],
         ),
+        actions: <Widget>[
+          Semantics(
+            label: 'Kirim masukan ke pengembang',
+            button: true,
+            child: TextButton(
+              onPressed: () => _open(
+                AboutScreen(
+                  settings: widget.settings,
+                  onSettingsChanged: widget.onSettingsChanged,
+                ),
+              ),
+              child: const Text('KIRIM MASUKAN'),
+            ),
+          ),
+        ],
+      ),
+      body: ListView.separated(
+        padding: const EdgeInsets.only(bottom: 24),
+        itemCount: _menuCount,
+        separatorBuilder: (BuildContext context, int index) =>
+            const Divider(height: 1),
+        itemBuilder: (BuildContext context, int index) {
+          if (index == 0) {
+            return _statusCard(reading, protected);
+          }
+          return _menuItem(index - 1);
+        },
       ),
     );
+  }
+
+  static const int _menuCount = 15; // 1 kartu status + 14 menu.
+
+  Widget _statusCard(bool reading, bool protected) {
+    return Padding(
+      padding: const EdgeInsets.all(16),
+      child: Semantics(
+        label: _serviceEnabled
+            ? 'Status layanan: aktif'
+            : 'Status layanan: mati',
+        child: Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: _serviceEnabled
+                ? const Color(0xFF1B3A2E)
+                : const Color(0xFF3A1F1F),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: _serviceEnabled
+                  ? const Color(0xFF4CAF50)
+                  : const Color(0xFFE57373),
+              width: 2,
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                _checking
+                    ? 'Memeriksa status layanan...'
+                    : _serviceEnabled
+                        ? 'Layanan AKTIF'
+                        : 'Layanan MATI',
+                style: const TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                reading ? 'Membaca: HIDUP' : 'Membaca: MATI',
+                style: const TextStyle(fontSize: 17),
+              ),
+              Text(
+                protected
+                    ? 'Perlindungan latar belakang: lengkap'
+                    : 'Perlindungan latar belakang: belum lengkap',
+                style: const TextStyle(fontSize: 17),
+              ),
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  onPressed: _serviceEnabled ? _toggleReading : null,
+                  child: Text(
+                    widget.settings.readingEnabled
+                        ? 'Berhenti Membaca'
+                        : 'Mulai Membaca',
+                  ),
+                ),
+              ),
+              if (_message.isNotEmpty) ...<Widget>[
+                const SizedBox(height: 8),
+                Semantics(
+                  liveRegion: true,
+                  label: _message,
+                  child: Text(
+                    _message,
+                    style: const TextStyle(fontSize: 16, height: 1.4),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _menuItem(int index) {
+    final ReaderSettings settings = widget.settings;
+    switch (index) {
+      case 0:
+        return _menuRow(
+          'Pengaturan umum',
+          () => _open(
+            GeneralSettingsScreen(
+              settings: settings,
+              onSettingsChanged: widget.onSettingsChanged,
+            ),
+          ),
+        );
+      case 1:
+        return _menuRow(
+          'Pengaturan teks ke ucapan',
+          () => _open(
+            TtsSettingsScreen(
+              settings: settings,
+              onSettingsChanged: widget.onSettingsChanged,
+            ),
+          ),
+        );
+      case 2:
+        return _menuRow(
+          'Pengaturan umpan balik',
+          () => _open(
+            FeedbackSettingsScreen(
+              settings: settings,
+              onSettingsChanged: widget.onSettingsChanged,
+            ),
+          ),
+        );
+      case 3:
+        return _menuRow(
+          'Pengaturan tindakan',
+          () => _open(
+            ActionsSettingsScreen(
+              settings: settings,
+              onSettingsChanged: widget.onSettingsChanged,
+            ),
+          ),
+        );
+      case 4:
+        return _menuRow(
+          'Pengaturan pengucapan konten',
+          () => _open(
+            ContentSettingsScreen(
+              settings: settings,
+              onSettingsChanged: widget.onSettingsChanged,
+            ),
+          ),
+        );
+      case 5:
+        return _menuRow(
+          'Pengaturan pemberitahuan',
+          () => _open(
+            NotificationSettingsScreen(
+              settings: settings,
+              onSettingsChanged: widget.onSettingsChanged,
+            ),
+          ),
+        );
+      case 6:
+        return _menuRow(
+          'Pengaturan lanjutan',
+          () => _open(
+            AdvancedSettingsScreen(
+              settings: settings,
+              onSettingsChanged: widget.onSettingsChanged,
+            ),
+          ),
+        );
+      case 7:
+        return _menuRow(
+          'Ekstensi',
+          () => _open(
+            const ComingSoonScreen(
+              title: 'Ekstensi',
+              description: 'Ekstensi belum tersedia di versi ini. '
+                  'Ekstensi yang direncanakan antara lain OCR (membaca '
+                  'teks dari gambar). Terjemahan sudah tersedia: lihat '
+                  '"Unduh fitur tambahan" di Beranda untuk mengunduh '
+                  'model bahasa.',
+            ),
+          ),
+        );
+      case 8:
+        return _menuRow(
+          'Plugin dan peralatan',
+          () => _open(
+            ToolsScreen(settings: settings),
+          ),
+        );
+      case 9:
+        return _menuRow(
+          'Unduh fitur tambahan',
+          () => _open(
+            const TranslationScreen(),
+          ),
+        );
+      case 10:
+        return _menuRow(
+          'Pengaturan lainnya',
+          () => _open(
+            OtherSettingsScreen(
+              settings: settings,
+              onSettingsChanged: widget.onSettingsChanged,
+            ),
+          ),
+        );
+      case 11:
+        return _menuRow(
+          'Pengaturan aksesibilitas',
+          _openAccessibilitySettings,
+        );
+      case 12:
+        return _menuRow(
+          'Pusat pengguna',
+          () => _open(
+            AboutScreen(
+              settings: settings,
+              onSettingsChanged: widget.onSettingsChanged,
+            ),
+          ),
+        );
+      default:
+        return _menuRow(
+          'Bantuan dan umpan balik',
+          () => _open(const HelpScreen()),
+        );
+    }
   }
 }

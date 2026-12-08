@@ -1,0 +1,855 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:pla_pembaca_layar/models/gesture_theme.dart';
+import 'package:pla_pembaca_layar/models/reader_settings.dart';
+import 'package:pla_pembaca_layar/screens/content_detail_screens.dart';
+import 'package:pla_pembaca_layar/screens/settings_apply.dart';
+import 'package:pla_pembaca_layar/services/reader_channel.dart';
+import 'package:pla_pembaca_layar/widgets/jieshuo_list.dart';
+
+/// Dialog pemilih satu nilai dari daftar (untuk jenis navigasi,
+/// penundaan, dan aksi tombol).
+Future<int?> _showChoiceDialog(
+  BuildContext context, {
+  required String title,
+  required List<String> options,
+  required int current,
+}) async {
+  int temp = current;
+  return showDialog<int>(
+    context: context,
+    builder: (BuildContext dialogContext) {
+      return StatefulBuilder(
+        builder: (BuildContext context, StateSetter setState) {
+          return AlertDialog(
+            title: Text(title),
+            content: SizedBox(
+              width: double.maxFinite,
+              child: ListView.builder(
+                shrinkWrap: true,
+                itemCount: options.length,
+                itemBuilder: (BuildContext context, int index) {
+                  return RadioListTile<int>(
+                    title: Text(
+                      options[index],
+                      style: const TextStyle(fontSize: 18),
+                    ),
+                    value: index,
+                    groupValue: temp,
+                    onChanged: (int? value) {
+                      if (value != null) {
+                        setState(() => temp = value);
+                      }
+                    },
+                  );
+                },
+              ),
+            ),
+            actions: <Widget>[
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: const Text('Batal'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.of(context).pop(temp),
+                child: const Text('Simpan'),
+              ),
+            ],
+          );
+        },
+      );
+    },
+  );
+}
+
+/// Layar "Pengaturan Gestur Default": jenis navigasi halaman dan
+/// tampilan, tetap pada jenis navigasi, gerakan alternatif,
+/// multi jari, sisi gerakan, gerakan pinggir layar, dan multipart.
+class DefaultGesturesScreen extends StatefulWidget {
+  const DefaultGesturesScreen({
+    super.key,
+    required this.settings,
+    required this.onSettingsChanged,
+  });
+
+  final ReaderSettings settings;
+  final Future<void> Function() onSettingsChanged;
+
+  @override
+  State<DefaultGesturesScreen> createState() => _DefaultGesturesScreenState();
+}
+
+class _DefaultGesturesScreenState extends State<DefaultGesturesScreen> {
+  ReaderSettings get settings => widget.settings;
+
+  Future<void> _save() async {
+    await applySettings(settings);
+    await widget.onSettingsChanged();
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  Future<void> _open(Widget screen) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (BuildContext context) => screen,
+      ),
+    );
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  void _soon(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
+
+  Future<void> _pickNavType({required bool isPage}) async {
+    final List<String> labels = isPage
+        ? ReaderSettings.pageNavTypeLabels
+        : ReaderSettings.viewNavTypeLabels;
+    final int current =
+        isPage ? settings.pageNavType : settings.viewNavType;
+    final int? next = await _showChoiceDialog(
+      context,
+      title: isPage
+          ? 'Jenis halaman yang digunakan'
+          : 'Jenis tampilan yang digunakan',
+      options: labels,
+      current: current,
+    );
+    if (next == null) {
+      return;
+    }
+    if (isPage) {
+      settings.pageNavType = next;
+    } else {
+      settings.viewNavType = next;
+    }
+    await _save();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return JieshuoPage(
+      title: 'Pengaturan Gestur Default',
+      children: <Widget>[
+        JieshuoRow(
+          title: 'Tipe gestur default',
+          subtitle: 'Gunakan penelusuran menurut jenis navigasi di semua '
+              'tampilan, jenis navigasi atas atau bawah, untuk item '
+              'navigasi kiri atau kanan.',
+          onTap: () {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text(
+                  'Tipe gestur default mengikuti jenis navigasi di '
+                  'bawah ini.',
+                ),
+              ),
+            );
+          },
+        ),
+        JieshuoRow(
+          title: 'Jenis halaman yang digunakan',
+          value: ReaderSettings.pageNavTypeLabels[settings.pageNavType],
+          subtitle: 'Jenis navigasi saat menggeser atas/bawah di halaman.',
+          onTap: () => _pickNavType(isPage: true),
+        ),
+        JieshuoRow(
+          title: 'Jenis tampilan yang digunakan',
+          value: ReaderSettings.viewNavTypeLabels[settings.viewNavType],
+          subtitle: 'Jenis navigasi saat menggeser kiri/kanan di tampilan.',
+          onTap: () => _pickNavType(isPage: false),
+        ),
+        JieshuoRow(
+          title: 'OCR',
+          subtitle: 'Segera hadir — membaca teks dari gambar belum '
+              'tersedia.',
+          onTap: () => _soon(
+            'OCR (membaca teks dari gambar) segera hadir.',
+          ),
+        ),
+        JieshuoRow(
+          title: 'Terjemahan',
+          subtitle: 'Terjemahan lokal di HP. Model bahasa bisa diunduh, '
+              'sesudah itu jalan offline.',
+          onTap: () => _open(const TranslationScreen()),
+        ),
+        JieshuoRow(
+          title: 'Tetap pada jenis navigasi saat jendela berubah',
+          checked: settings.keepNavTypeOnWindowChange,
+          onChecked: (bool value) {
+            settings.keepNavTypeOnWindowChange = value;
+            _save();
+          },
+        ),
+        JieshuoRow(
+          title: 'Pengaturan gerakan alternatif',
+          subtitle: 'Balik gerakan: geser kanan/kiri untuk pindah item, '
+              'geser atas/bawah untuk ganti mode baca.',
+          checked: settings.invertGestures,
+          onChecked: (bool value) {
+            settings.invertGestures = value;
+            _save();
+          },
+        ),
+        const JieshuoRow(
+          title: 'Gunakan gerakan multi jari',
+          subtitle: 'Gerakan dua jari belum didukung layanan yang dipakai '
+              'aplikasi ini, jadi belum bisa dihidupkan.',
+        ),
+        const JieshuoRow(
+          title: 'Gunakan sisi gerakan',
+          subtitle: 'Segera hadir — gerakan tambahan pada ujung layar '
+              'belum tersedia.',
+        ),
+        JieshuoRow(
+          title: 'Pengaturan gerakan pinggir layar',
+          subtitle: 'Segera hadir — gerakan pinggir layar belum tersedia.',
+          onTap: () => _soon('Gerakan pinggir layar segera hadir.'),
+        ),
+        JieshuoRow(
+          title: 'Gunakan multipart gestur',
+          subtitle: 'Gerakan dua arah, misalnya usap ke kiri lalu ke '
+              'kanan. Bila dimatikan, gerakan dua arah tidak berfungsi.',
+          checked: settings.multipartGestures,
+          onChecked: (bool value) {
+            settings.multipartGestures = value;
+            _save();
+          },
+        ),
+        const JieshuoRow(
+          title: 'Waktu tunggu untuk Gestur kedua',
+          value: '500',
+          subtitle: 'Ditentukan sistem Android, tidak bisa diubah.',
+        ),
+        JieshuoRow(
+          title: 'Pengaturan Multi-part gestur',
+          subtitle: 'Ubah fungsi tiap gerakan dua arah.',
+          onTap: () => _open(
+            CustomGestureEditor(
+              settings: settings,
+              onSettingsChanged: widget.onSettingsChanged,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Editor tema gerakan "kustom": daftar gerakan lengkap dengan
+/// fungsinya. Ketuk satu gerakan untuk mengganti fungsinya.
+/// Tombol SIMPAN menyimpan tema, BAGIKAN menyalin tema sebagai teks.
+class CustomGestureEditor extends StatefulWidget {
+  const CustomGestureEditor({
+    super.key,
+    required this.settings,
+    required this.onSettingsChanged,
+  });
+
+  final ReaderSettings settings;
+  final Future<void> Function() onSettingsChanged;
+
+  @override
+  State<CustomGestureEditor> createState() => _CustomGestureEditorState();
+}
+
+class _CustomGestureEditorState extends State<CustomGestureEditor> {
+  late Map<String, String> _mapping;
+  String? _selectedKey;
+
+  @override
+  void initState() {
+    super.initState();
+    _mapping = GestureTheme.fromJson(widget.settings.gestureThemeJson);
+  }
+
+  Future<void> _save() async {
+    widget.settings.gestureThemeJson = GestureTheme.toJson(_mapping);
+    await applySettings(widget.settings);
+    await widget.onSettingsChanged();
+    if (mounted) {
+      Navigator.of(context).pop();
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Tema gerakan disimpan.')),
+      );
+    }
+  }
+
+  Future<void> _share() async {
+    final String text = GestureTheme.toShareText(_mapping);
+    await Clipboard.setData(ClipboardData(text: text));
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Tema gerakan disalin ke papan klip.'),
+        ),
+      );
+    }
+  }
+
+  Future<void> _pickFunction(String key) async {
+    final String current = _mapping[key] ?? GestureTheme.none;
+    final int currentIndex = GestureTheme.assignableFunctions.indexOf(
+      current,
+    );
+    final int? next = await _showChoiceDialog(
+      context,
+      title: GestureTheme.gestureLabels[key] ?? key,
+      options: GestureTheme.assignableFunctions
+          .map(
+            (String id) => GestureTheme.functionLabels[id] ?? id,
+          )
+          .toList(),
+      current: currentIndex < 0 ? 0 : currentIndex,
+    );
+    if (next == null) {
+      return;
+    }
+    setState(() {
+      _mapping[key] = GestureTheme.assignableFunctions[next];
+      _selectedKey = key;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return JieshuoPage(
+      title: 'kustom',
+      actions: <Widget>[
+        TextButton(
+          onPressed: _share,
+          child: const Text('BAGIKAN'),
+        ),
+        TextButton(
+          onPressed: _save,
+          child: const Text('SIMPAN'),
+        ),
+      ],
+      children: <Widget>[
+        ...GestureTheme.gestureKeys.map(
+          (String key) => JieshuoRow(
+            title: GestureTheme.gestureLabels[key] ?? key,
+            value: GestureTheme.functionLabels[_mapping[key]] ??
+                'Tidak ada perintah',
+            selected: _selectedKey == key,
+            onTap: () => _pickFunction(key),
+          ),
+        ),
+        const JieshuoGroupTitle('Gerakan berhenti sejenak'),
+        ...GestureTheme.holdGestures.entries.map(
+          (MapEntry<String, String> entry) => JieshuoRow(
+            title: GestureTheme.holdGestureLabels[entry.key] ?? entry.key,
+            value: entry.value == 'standar'
+                ? 'standar'
+                : 'Tidak ada perintah',
+            subtitle: 'Gerakan tahan tidak dideteksi sistem Android, '
+                'jadi fungsinya tetap dan tidak bisa diubah.',
+          ),
+        ),
+        JieshuoRow(
+          title: 'Pulihkan bawaan',
+          subtitle: 'Kembalikan semua gerakan ke pemetaan bawaan.',
+          onTap: () {
+            setState(() {
+              _mapping = Map<String, String>.from(
+                GestureTheme.defaultMapping,
+              );
+              _selectedKey = null;
+            });
+          },
+        ),
+      ],
+    );
+  }
+}
+
+/// Layar "Pengaturan pengguliran": pengumuman saat menggulir dan
+/// gulir otomatis di akhir halaman.
+class ScrollSettingsScreen extends StatefulWidget {
+  const ScrollSettingsScreen({
+    super.key,
+    required this.settings,
+    required this.onSettingsChanged,
+  });
+
+  final ReaderSettings settings;
+  final Future<void> Function() onSettingsChanged;
+
+  @override
+  State<ScrollSettingsScreen> createState() => _ScrollSettingsScreenState();
+}
+
+class _ScrollSettingsScreenState extends State<ScrollSettingsScreen> {
+  ReaderSettings get settings => widget.settings;
+
+  Future<void> _save() async {
+    await applySettings(settings);
+    await widget.onSettingsChanged();
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return JieshuoPage(
+      title: 'Pengaturan pengguliran',
+      children: <Widget>[
+        JieshuoRow(
+          title: 'Umumkan saat menggulir',
+          subtitle: 'Bacakan "Digulir ke bawah" atau "Digulir ke atas" '
+              'saat halaman digulir. Bila dimatikan, hanya ada bunyi '
+              'pendek.',
+          checked: settings.scrollAnnounce,
+          onChecked: (bool value) {
+            settings.scrollAnnounce = value;
+            _save();
+          },
+        ),
+        JieshuoRow(
+          title: 'Gulir halaman secara otomatis',
+          subtitle: 'Gulir secara otomatis ke halaman berikutnya ketika '
+              'Anda mencapai akhir halaman.',
+          checked: settings.autoScrollPage,
+          onChecked: (bool value) {
+            settings.autoScrollPage = value;
+            _save();
+          },
+        ),
+        const Padding(
+          padding: EdgeInsets.all(16),
+          child: Text(
+            'Gulir halaman memakai gerakan "Gulir ke bawah" dan "Gulir '
+            'ke atas" dari tema gerakan, atau dari menu global.',
+            style: TextStyle(fontSize: 17, height: 1.5),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Layar "Pengaturan tindakan ketuk": ketuk sekali, angkat jari,
+/// sentuhan langsung, dan menu saat ditekan lama.
+class TapSettingsScreen extends StatefulWidget {
+  const TapSettingsScreen({
+    super.key,
+    required this.settings,
+    required this.onSettingsChanged,
+  });
+
+  final ReaderSettings settings;
+  final Future<void> Function() onSettingsChanged;
+
+  @override
+  State<TapSettingsScreen> createState() => _TapSettingsScreenState();
+}
+
+class _TapSettingsScreenState extends State<TapSettingsScreen> {
+  ReaderSettings get settings => widget.settings;
+
+  Future<void> _save() async {
+    await applySettings(settings);
+    await widget.onSettingsChanged();
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  Future<void> _pickDelay() async {
+    final int? next = await _showChoiceDialog(
+      context,
+      title: 'Penundaan sentuh dan tahan',
+      options: ReaderSettings.longPressDelayLabels,
+      current: settings.longPressDelay,
+    );
+    if (next == null) {
+      return;
+    }
+    settings.longPressDelay = next;
+    await _save();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return JieshuoPage(
+      title: 'Pengaturan tindakan ketuk',
+      children: <Widget>[
+        JieshuoRow(
+          title: 'Ketuk sekali untuk mengaktifkan',
+          subtitle: 'Ketuk sekali untuk mengaktifkan item yang difokuskan.',
+          checked: settings.singleTapActivate,
+          onChecked: (bool value) {
+            settings.singleTapActivate = value;
+            _save();
+          },
+        ),
+        JieshuoRow(
+          title: 'Angkat jari dari suatu elemen untuk mengaktifkan',
+          subtitle: 'Angkat jari untuk mengaktifkan elemen. Jika jari '
+              'tetap pada elemen, maka tidak akan diaktifkan.',
+          checked: settings.liftToActivate,
+          onChecked: (bool value) {
+            settings.liftToActivate = value;
+            _save();
+          },
+        ),
+        JieshuoRow(
+          title: 'Putar suara saat waktu tunggu fitur angkat',
+          subtitle: settings.liftToActivate
+              ? 'Bunyi pendek saat menunggu sebelum elemen diaktifkan.'
+              : 'Hidupkan dulu "Angkat jari dari suatu elemen untuk '
+                  'mengaktifkan" supaya suara ini berbunyi.',
+          checked: settings.liftWaitSound,
+          onChecked: settings.liftToActivate
+              ? (bool value) {
+                  settings.liftWaitSound = value;
+                  _save();
+                }
+              : null,
+        ),
+        JieshuoRow(
+          title: 'Gunakan sentuhan langsung dari perangkat',
+          subtitle: 'Tiap sentuhan akan menggunakan sentuhan langsung '
+              'dari perangkat, hal ini mungkin dapat membantu beberapa '
+              'aplikasi yang tidak merespon saat diketuk terutama pada '
+              'android 7 keatas.',
+          checked: settings.directTouch,
+          onChecked: (bool value) {
+            settings.directTouch = value;
+            _save();
+          },
+        ),
+        JieshuoRow(
+          title: 'Telusuri dan angkat jari untuk mengaktifkan',
+          subtitle: 'Simulasikan klik lama dengan cara lepas dan sentuh '
+              'tahan.',
+          checked: settings.exploreLiftActivate,
+          onChecked: (bool value) {
+            settings.exploreLiftActivate = value;
+            _save();
+          },
+        ),
+        JieshuoRow(
+          title: 'Tampilkan menu tindakan saat ditekan lama',
+          subtitle: 'Menampilkan pintasan menu ketika menekan lama pada '
+              'item terfokus.',
+          checked: settings.longPressActionMenu,
+          onChecked: (bool value) {
+            settings.longPressActionMenu = value;
+            _save();
+          },
+        ),
+        JieshuoRow(
+          title: 'Tampilkan tindakan yang tidak tersedia di menu',
+          checked: settings.showUnavailableActions,
+          onChecked: (bool value) {
+            settings.showUnavailableActions = value;
+            _save();
+          },
+        ),
+        JieshuoRow(
+          title: 'Penundaan sentuh dan tahan',
+          value: ReaderSettings.longPressDelayLabels[
+              settings.longPressDelay],
+          onTap: _pickDelay,
+        ),
+        JieshuoRow(
+          title: 'Angkat jari untuk mengaktifkan opsi menu',
+          subtitle: 'Angkat jari untuk memilih item di menu yang sedang '
+              'terbuka.',
+          checked: settings.liftToActivateMenuOption,
+          onChecked: (bool value) {
+            settings.liftToActivateMenuOption = value;
+            _save();
+          },
+        ),
+        JieshuoRow(
+          title: 'Angkat jari untuk mengaktifkan tombol navigasi',
+          checked: settings.liftToActivateNavButton,
+          onChecked: (bool value) {
+            settings.liftToActivateNavButton = value;
+            _save();
+          },
+        ),
+      ],
+    );
+  }
+}
+
+/// Layar "Pengaturan tombol pintasan": tombol volume, tombol panah,
+/// dan tombol headset.
+class ShortcutSettingsScreen extends StatefulWidget {
+  const ShortcutSettingsScreen({
+    super.key,
+    required this.settings,
+    required this.onSettingsChanged,
+  });
+
+  final ReaderSettings settings;
+  final Future<void> Function() onSettingsChanged;
+
+  @override
+  State<ShortcutSettingsScreen> createState() =>
+      _ShortcutSettingsScreenState();
+}
+
+class _ShortcutSettingsScreenState extends State<ShortcutSettingsScreen> {
+  ReaderSettings get settings => widget.settings;
+
+  Future<void> _save() async {
+    await applySettings(settings);
+    await widget.onSettingsChanged();
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  Future<void> _open(Widget screen) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (BuildContext context) => screen,
+      ),
+    );
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  Future<void> _pick({
+    required String title,
+    required List<String> options,
+    required int current,
+    required void Function(int value) setValue,
+  }) async {
+    final int? next = await _showChoiceDialog(
+      context,
+      title: title,
+      options: options,
+      current: current,
+    );
+    if (next == null) {
+      return;
+    }
+    setValue(next);
+    await _save();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return JieshuoPage(
+      title: 'Pengaturan tombol pintasan',
+      children: <Widget>[
+        JieshuoRow(
+          title: 'Gunakan tombol volume sebagai tombol pintasan',
+          subtitle: 'Tekan lama tombol volume untuk menjalankan berbagai '
+              'operasi.',
+          checked: settings.volumeShortcut,
+          onChecked: (bool value) {
+            settings.volumeShortcut = value;
+            _save();
+          },
+        ),
+        JieshuoRow(
+          title: 'Tampilkan panel volume ketika menyesuaikan',
+          checked: settings.showVolumePanel,
+          onChecked: (bool value) {
+            settings.showVolumePanel = value;
+            _save();
+          },
+        ),
+        JieshuoRow(
+          title: 'Saat membaca teks panjang, tekan tombol volume',
+          value: ReaderSettings.volumeDuringLongTextLabels[
+              settings.volumeDuringLongText],
+          onTap: () => _pick(
+            title: 'Saat membaca teks panjang, tekan tombol volume',
+            options: ReaderSettings.volumeDuringLongTextLabels,
+            current: settings.volumeDuringLongText,
+            setValue: (int value) => settings.volumeDuringLongText = value,
+          ),
+        ),
+        JieshuoRow(
+          title: 'Gunakan tombol volume untuk menggerakkan',
+          subtitle: 'Tekan singkat tombol volume atas/bawah untuk '
+              'pindah ke item sebelumnya/berikutnya.',
+          checked: settings.volumeUpShort == 1 &&
+              settings.volumeDownShort == 1,
+          onChecked: (bool value) {
+            settings.volumeUpShort = value ? 1 : 0;
+            settings.volumeDownShort = value ? 1 : 0;
+            _save();
+          },
+        ),
+        JieshuoRow(
+          title: 'Gunakan tombol panah untuk menggerakkan',
+          subtitle: 'Tombol panah keyboard fisik/Bluetooth memindahkan '
+              'fokus. Panel panah di layar juga tersedia untuk HP tanpa '
+              'keyboard.',
+          checked: settings.arrowKeysToMove,
+          onChecked: (bool value) {
+            settings.arrowKeysToMove = value;
+            _save();
+          },
+        ),
+        JieshuoRow(
+          title: 'Buka panel panah',
+          subtitle: 'Tombol panah besar di layar: atas, bawah, kiri, '
+              'kanan, dan OK.',
+          onTap: () => _open(const DpadPanelScreen()),
+        ),
+        JieshuoRow(
+          title: 'Gunakan tombol headset untuk mengontrol',
+          subtitle: 'Tekan tombol headset untuk menuju ke item '
+              'berikutnya, tekan lama tombol untuk mengaktifkan asisten '
+              'suara.',
+          checked: settings.headsetButton,
+          onChecked: (bool value) {
+            settings.headsetButton = value;
+            _save();
+          },
+        ),
+        JieshuoRow(
+          title: 'Tekan tombol volume disaat yang bersamaan',
+          subtitle: 'Tangguhkan penelusuran dengan sentuhan. Tekan '
+              'kedua tombol lagi untuk melanjutkan.',
+          checked: settings.volumeBothPause,
+          onChecked: (bool value) {
+            settings.volumeBothPause = value;
+            _save();
+          },
+        ),
+        JieshuoRow(
+          title: 'Tekan singkat tombol volume atas',
+          value: ReaderSettings.volumeUpShortLabels[settings.volumeUpShort],
+          onTap: () => _pick(
+            title: 'Tekan singkat tombol volume atas',
+            options: ReaderSettings.volumeUpShortLabels,
+            current: settings.volumeUpShort,
+            setValue: (int value) => settings.volumeUpShort = value,
+          ),
+        ),
+        JieshuoRow(
+          title: 'Tekan lama tombol volume atas',
+          value: 'Beralih lepas untuk mengaktifkan',
+          subtitle: 'Menghidupkan atau mematikan "Angkat jari untuk '
+              'mengaktifkan". Saat layar terkunci, tekan lama tombol '
+              'volume atas membacakan jam.',
+        ),
+        const JieshuoRow(
+          title: 'Long press volume naik saat layar terkunci',
+          value: 'Timer',
+          subtitle: 'Membacakan jam dan baterai saat ini.',
+        ),
+        JieshuoRow(
+          title: 'Tekan singkat tombol volume bawah',
+          value: ReaderSettings.volumeDownShortLabels[
+              settings.volumeDownShort],
+          onTap: () => _pick(
+            title: 'Tekan singkat tombol volume bawah',
+            options: ReaderSettings.volumeDownShortLabels,
+            current: settings.volumeDownShort,
+            setValue: (int value) => settings.volumeDownShort = value,
+          ),
+        ),
+        const JieshuoRow(
+          title: 'Tekan lama tombol volume bawah',
+          value: 'Mulai/berhenti membaca',
+          subtitle: 'Menghidupkan atau mematikan pembacaan layar.',
+        ),
+      ],
+    );
+  }
+}
+
+/// Panel panah (D-pad) di layar: tombol panah besar untuk HP tanpa
+/// keyboard fisik, supaya tetap bisa berpindah elemen dengan tombol
+/// panah.
+class DpadPanelScreen extends StatelessWidget {
+  const DpadPanelScreen({super.key});
+
+  Future<void> _press(BuildContext context, String direction) async {
+    try {
+      await ReaderChannel.dpad(direction);
+    } on PlatformException {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Panel panah belum bisa dipakai karena layanan belum aktif.',
+            ),
+          ),
+        );
+      }
+    }
+  }
+
+  Widget _dpadButton(
+    BuildContext context,
+    String label,
+    String direction,
+  ) {
+    return Semantics(
+      label: 'Panah $label',
+      button: true,
+      child: SizedBox(
+        width: 96,
+        height: 96,
+        child: FilledButton(
+          onPressed: () => _press(context, direction),
+          child: Text(
+            label,
+            style: const TextStyle(fontSize: 28),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Panel Panah'),
+      ),
+      body: Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: <Widget>[
+            _dpadButton(context, 'Atas', 'up'),
+            const SizedBox(height: 12),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: <Widget>[
+                _dpadButton(context, 'Kiri', 'left'),
+                const SizedBox(width: 12),
+                _dpadButton(context, 'OK', 'ok'),
+                const SizedBox(width: 12),
+                _dpadButton(context, 'Kanan', 'right'),
+              ],
+            ),
+            const SizedBox(height: 12),
+            _dpadButton(context, 'Bawah', 'down'),
+            const SizedBox(height: 24),
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 24),
+              child: Text(
+                'Atas dan bawah memindahkan ke item sebelumnya atau '
+                'berikutnya. Kiri dan kanan memindahkan menurut jenis '
+                'navigasi. OK mengaktifkan elemen yang difokus.',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 17, height: 1.5),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

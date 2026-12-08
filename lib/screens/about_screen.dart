@@ -118,6 +118,20 @@ class AboutScreen extends StatelessWidget {
           ),
           const SizedBox(height: 24),
           Text(
+            'Masukan',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'Masukan dan laporan masalah bisa disampaikan lewat '
+            'repositori proyek PLA Pembaca Layar di GitHub '
+            '(anwarlutfi58-cmd/pla-pembaca-layar). Belum ada alamat '
+            'email pengembang; tombol "KIRIM MASUKAN" di Beranda membuka '
+            'layar ini.',
+            style: TextStyle(fontSize: 17, height: 1.6),
+          ),
+          const SizedBox(height: 24),
+          Text(
             'Batasan',
             style: Theme.of(context).textTheme.titleMedium,
           ),
