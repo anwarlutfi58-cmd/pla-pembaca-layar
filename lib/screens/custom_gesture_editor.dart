@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'action_dialogs.dart';
 import 'package:flutter/services.dart';
 import 'package:pla_pembaca_layar/models/gesture_theme.dart';
 import 'package:pla_pembaca_layar/models/reader_settings.dart';
@@ -61,7 +62,7 @@ class _CustomGestureEditorState extends State<CustomGestureEditor> {
     final int currentIndex = GestureTheme.assignableFunctions.indexOf(
       current,
     );
-    final int? next = await _showChoiceDialog(
+    final int? next = await showChoiceDialog(
       context,
       title: GestureTheme.gestureLabels[key] ?? key,
       options: GestureTheme.assignableFunctions

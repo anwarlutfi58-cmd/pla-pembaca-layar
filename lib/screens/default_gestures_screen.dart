@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'action_dialogs.dart';
 import 'package:flutter/services.dart';
 import 'package:pla_pembaca_layar/models/gesture_theme.dart';
 import 'package:pla_pembaca_layar/models/reader_settings.dart';
@@ -73,7 +74,7 @@ class _DefaultGesturesScreenState extends State<DefaultGesturesScreen> {
     if (!mounted) {
       return;
     }
-    final Set<int>? next = await _showMultiChoiceDialog(
+    final Set<int>? next = await showMultiChoiceDialog(
       context,
       title: isPage
           ? 'Jenis halaman yang digunakan'
