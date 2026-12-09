@@ -136,7 +136,7 @@ class _FeedbackSettingsScreenState extends State<FeedbackSettingsScreen> {
           ),
         ),
                 JieshuoRow(
-          title: 'Tes suara geser',
+          title: 'Dengar geser',
           subtitle: 'Mainkan suara pindah, aktifkan, dan kembali '
               'satu-satu.',
           onTap: _testSwipeSounds,

@@ -30,7 +30,7 @@ class ToolsScreen extends StatelessWidget {
       title: 'Alat',
       children: <Widget>[
         JieshuoRow(
-          title: 'Tes suara',
+          title: 'Dengar',
           subtitle: 'Bacakan kalimat contoh dengan pengaturan saat ini.',
           onTap: () => _run(
             context,

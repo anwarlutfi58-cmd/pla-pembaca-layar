@@ -82,7 +82,7 @@ class _AdvancedSettingsScreenState extends State<AdvancedSettingsScreen> {
     return JieshuoPage(
       title: 'Lanjutan',
       children: <Widget>[
-        const JieshuoGroupTitle('Perlindungan latar belakang'),
+        const JieshuoGroupTitle('Latar'),
         JieshuoRow(
           title: 'Layanan hidup:',
           value: _checking
@@ -114,7 +114,7 @@ class _AdvancedSettingsScreenState extends State<AdvancedSettingsScreen> {
           onTap: _requestBatteryExemption,
         ),
         JieshuoRow(
-          title: 'Periksa status lagi',
+          title: 'Segarkan',
           onTap: _refreshStatus,
         ),
         Padding(

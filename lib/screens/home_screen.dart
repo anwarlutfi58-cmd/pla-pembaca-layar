@@ -7,6 +7,8 @@ import 'package:pla_pembaca_layar/screens/category_settings_screens.dart';
 import 'package:pla_pembaca_layar/screens/content_detail_screens.dart';
 import 'package:pla_pembaca_layar/screens/general_settings_screen.dart';
 import 'package:pla_pembaca_layar/screens/help_screen.dart';
+import 'package:pla_pembaca_layar/screens/menu200/menu200_screens.dart';
+import 'package:pla_pembaca_layar/screens/menu_search_screen.dart';
 import 'package:pla_pembaca_layar/screens/tts_settings_screen.dart';
 import 'package:pla_pembaca_layar/services/reader_channel.dart';
 import 'package:pla_pembaca_layar/widgets/jieshuo_list.dart';

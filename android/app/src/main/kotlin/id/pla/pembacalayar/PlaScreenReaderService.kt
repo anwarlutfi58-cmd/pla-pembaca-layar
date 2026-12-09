@@ -6,10 +6,12 @@ import android.accessibilityservice.GestureDescription
 import android.app.AlarmManager
 import android.app.PendingIntent
 import android.app.KeyguardManager
+import android.content.BroadcastReceiver
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
@@ -19,6 +21,7 @@ import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.media.AudioAttributes
 import android.media.AudioManager
+import android.media.MediaPlayer
 import android.media.SoundPool
 import android.media.ToneGenerator
 import android.os.BatteryManager
@@ -40,6 +43,7 @@ import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import org.json.JSONObject
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -181,6 +185,10 @@ class PlaScreenReaderService : AccessibilityService() {
             instance?.previewSound(soundId)
         }
 
+        fun previewCustomExternal(event: String) {
+            instance?.playCustomSound(event)
+        }
+
         fun dpadExternal(direction: String) {
             val service = instance ?: return
             when (direction) {
@@ -233,6 +241,7 @@ class PlaScreenReaderService : AccessibilityService() {
         }
 
         fun goBackExternal() {
+            instance?.playFeedbackSound("back")
             instance?.performGlobalAction(GLOBAL_ACTION_BACK)
         }
 
@@ -317,6 +326,7 @@ class PlaScreenReaderService : AccessibilityService() {
     private var soundSelect = "gong"
     private var soundError = "kendang"
     private val soundIds = mutableMapOf<String, Int>()
+    private val loadedSampleIds = mutableSetOf<Int>()
     private var soundThemeVolume = 60
     private var vibrationFeedback = false
     private var vibrationIntensity = 0 // 0 Kecil, 1 Sedang, 2 Besar
@@ -341,6 +351,9 @@ class PlaScreenReaderService : AccessibilityService() {
     // Tema gerakan kustom (peta kunci gerakan ke id fungsi). Kosong
     // berarti memakai tema bawaan.
     private var gestureTheme: Map<String, String> = emptyMap()
+    private var menu200: Map<String, Any> = emptyMap()
+    private var powerReceiver: BroadcastReceiver? = null
+    private var mediaPlayer: MediaPlayer? = null
 
     // Pengaturan lanjutan.
     private var exploreMoreFocus = false
@@ -442,6 +455,7 @@ class PlaScreenReaderService : AccessibilityService() {
     // Keadaan baca teks per satuan (huruf/kata/baris).
     private var currentText = ""
     private var unitIndex = -1
+    private var lastSpokenText = ""
 
     // ------------------------------------------------------------------
     // Siklus hidup layanan
@@ -478,6 +492,50 @@ class PlaScreenReaderService : AccessibilityService() {
         // walau TTS belum siap; ucapan "aktif" menyusul sesudah TTS
         // siap (lihat announceActivationIfNeeded).
         playStartupSound()
+        registerPowerReceiver()
+    }
+
+    /** Penerima siaran daya/baterai: bunyi kejadian cas masuk, cas
+     * cabut, baterai lemah dari tema suara + pengumuman bila menu
+     * Cas/Baterai ronde 2 hidup. */
+    private fun registerPowerReceiver() {
+        if (powerReceiver != null) {
+            return
+        }
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                when (intent.action) {
+                    Intent.ACTION_POWER_CONNECTED -> {
+                        playFeedbackSound("charge")
+                        if (Menu200.on(menu200, "m200_a_charge")) {
+                            speak("Charger tersambung.", interrupt = false)
+                        }
+                    }
+                    Intent.ACTION_POWER_DISCONNECTED -> {
+                        playFeedbackSound("uncharge")
+                        if (Menu200.on(menu200, "m200_a_charge")) {
+                            speak("Charger dicabut.", interrupt = false)
+                        }
+                    }
+                    Intent.ACTION_BATTERY_LOW -> {
+                        playFeedbackSound("batterylow")
+                        if (Menu200.on(menu200, "m200_a_battery")) {
+                            speak("Baterai lemah.", interrupt = false)
+                        }
+                    }
+                }
+            }
+        }
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_POWER_CONNECTED)
+            addAction(Intent.ACTION_POWER_DISCONNECTED)
+            addAction(Intent.ACTION_BATTERY_LOW)
+        }
+        try {
+            registerReceiver(receiver, filter)
+            powerReceiver = receiver
+        } catch (_: Exception) {
+        }
     }
 
     /** Buat mesin TTS. Bila gagal, coba lagi sampai 3 kali; bila mesin
@@ -677,6 +735,16 @@ class PlaScreenReaderService : AccessibilityService() {
     }
 
     override fun onDestroy() {
+        try {
+            powerReceiver?.let { unregisterReceiver(it) }
+        } catch (_: Exception) {
+        }
+        powerReceiver = null
+        try {
+            mediaPlayer?.release()
+        } catch (_: Exception) {
+        }
+        mediaPlayer = null
         mainHandler.removeCallbacksAndMessages(null)
         try {
             stopForeground(STOP_FOREGROUND_REMOVE)
@@ -891,6 +959,7 @@ class PlaScreenReaderService : AccessibilityService() {
             prefs.getString("filter_words", "") ?: "",
         )
         focusContentMode = prefs.getInt("focus_content_mode", 0)
+        menu200 = Menu200.load(prefs)
         vibrationPatternMove = prefs.getInt("vib_pattern_move", 0)
         vibrationPatternActivate = prefs.getInt("vib_pattern_activate", 1)
         vibrationPatternBack = prefs.getInt("vib_pattern_back", 0)
@@ -972,14 +1041,39 @@ class PlaScreenReaderService : AccessibilityService() {
                 .setAudioAttributes(attributes)
                 .build()
             soundIds.clear()
+            loadedSampleIds.clear()
+            soundsLoadedCount = 0
+            soundPool?.setOnLoadCompleteListener { _, sampleId, status ->
+                if (status == 0) {
+                    loadedSampleIds.add(sampleId)
+                    soundsLoadedCount++
+                    if (soundsLoadedCount >= soundsToLoad) {
+                        soundsLoaded = true
+                    }
+                }
+            }
             val registryIds = SoundRegistry.ids()
-            soundsToLoad = registryIds.size
+            val groupFiles = mutableListOf<String>()
+            for (gid in SoundGroups.groupIds) {
+                for (ev in SoundGroups.events) {
+                    groupFiles.add(SoundGroups.fileFor(gid, ev))
+                }
+            }
+            soundsToLoad = registryIds.size + groupFiles.size
             for (sid in registryIds) {
                 val resId = resources.getIdentifier(
                     "snd_" + sid, "raw", packageName,
                 )
                 if (resId != 0) {
                     soundIds[sid] = soundPool?.load(this, resId, 1) ?: 0
+                }
+            }
+            for (base in groupFiles) {
+                val resId = resources.getIdentifier(
+                    "snd_" + base, "raw", packageName,
+                )
+                if (resId != 0) {
+                    soundIds[base] = soundPool?.load(this, resId, 1) ?: 0
                 }
             }
             mainHandler.postDelayed({
@@ -1009,6 +1103,28 @@ class PlaScreenReaderService : AccessibilityService() {
         if (!earcons) {
             return
         }
+        val event = when (kind) {
+            "activate" -> "select"
+            "next", "prev", "select", "error", "back", "notify",
+            "up", "down", "left", "right", "focus", "longpress",
+            "scrollup", "scrolldown", "pagescroll", "dialog", "copy",
+            "paste", "volup", "voldown", "start", "stop", "charge",
+            "uncharge", "batterylow", "keyboard", "gesture",
+            "translate" -> kind
+            else -> "next"
+        }
+        if (menu200.isNotEmpty()) {
+            if (!Menu200.soundEnabled(menu200, event)) {
+                return
+            }
+            val file = Menu200.resolveSoundFile(menu200, event)
+            if (file == "custom") {
+                playCustomSound(event)
+            } else {
+                playSoundById(file)
+            }
+            return
+        }
         val chosen = when (kind) {
             "select", "notify" -> soundSelect
             "error" -> soundError
@@ -1017,17 +1133,53 @@ class PlaScreenReaderService : AccessibilityService() {
         playSoundById(chosen)
     }
 
+    /** Mainkan berkas suara impor pengguna untuk satu kejadian. */
+    fun playCustomSound(event: String) {
+        try {
+            val f = File(filesDir, "custom_sounds/$event.ogg")
+            if (!f.exists()) {
+                beep()
+                return
+            }
+            mediaPlayer?.release()
+            mediaPlayer = MediaPlayer().apply {
+                setDataSource(f.absolutePath)
+                setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build(),
+                )
+                prepare()
+                start()
+            }
+        } catch (_: Exception) {
+            beep()
+        }
+    }
+
     /** Mainkan satu suara efek menurut id-nya (pratinjau). */
     fun playSoundById(soundId: String) {
         val pool = soundPool
         val id = soundIds[soundId] ?: 0
-        if (!soundsLoaded || pool == null || id == 0) {
+        if (pool == null || id == 0) {
             beep()
             return
         }
         val vol = (soundThemeVolume.coerceIn(0, 100) / 100f)
         try {
-            pool.play(id, vol, vol, 1, 0, 1.0f)
+            val stream = pool.play(id, vol, vol, 1, 0, 1.0f)
+            if (stream == 0 && !loadedSampleIds.contains(id)) {
+                // Berkas ini belum selesai dimuat SoundPool: coba lagi
+                // sesaat lagi, JANGAN jatuh ke bip umum yang sama untuk
+                // semua suara (akar bug pratinjau ronde 1).
+                mainHandler.postDelayed({
+                    try {
+                        pool.play(id, vol, vol, 1, 0, 1.0f)
+                    } catch (_: Exception) {
+                    }
+                }, 600)
+            }
         } catch (_: Exception) {
             beep()
         }
@@ -1043,6 +1195,10 @@ class PlaScreenReaderService : AccessibilityService() {
      * intensitas (Kecil/Sedang/Besar) mengatur kuatnya getaran. */
     fun vibrateForEvent(event: String) {
         if (!vibrationFeedback) {
+            return
+        }
+        if (menu200.containsKey("m200_vib_" + event)) {
+            vibratePattern(Menu200.intVal(menu200, "m200_vib_" + event))
             return
         }
         val pattern = when (event) {
@@ -1314,9 +1470,11 @@ class PlaScreenReaderService : AccessibilityService() {
             .putBoolean("reading_enabled", enabled)
             .apply()
         if (!enabled) {
+            playFeedbackSound("stop")
             tts?.stop()
             closeMenu(silent = true)
         } else {
+            playFeedbackSound("start")
             speak("Membaca dimulai.", interrupt = true)
         }
     }
@@ -1325,12 +1483,18 @@ class PlaScreenReaderService : AccessibilityService() {
     // Ucapan (TTS): ucapan baru selalu memotong ucapan lama
     // ------------------------------------------------------------------
 
-    fun speak(text: String, interrupt: Boolean = true, useNotificationVoice: Boolean = false) {
+    fun speak(text: String, interrupt: Boolean = true, useNotificationVoice: Boolean = false, context: String = "utama") {
         val engine = tts ?: return
         if (!ttsReady) {
             return
         }
-        val clean = applyDictionaryAndFilter(filterEmoji(text))
+        val ctx200 = if (useNotificationVoice) "notif" else context
+        val clean = Menu200.processText(
+            applyDictionaryAndFilter(filterEmoji(text)), menu200,
+        )
+        if (clean.isNotBlank()) {
+            lastSpokenText = clean
+        }
         if (clean.isBlank()) {
             return
         }
@@ -1351,7 +1515,7 @@ class PlaScreenReaderService : AccessibilityService() {
             ) {
                 engine.language = locale
             }
-            engine.setPitch((pitch + 0.4f).coerceAtMost(2.0f))
+            engine.setPitch(((pitch + 0.4f) * Menu200.factor(menu200, "pitch", "notif")).coerceIn(0.5f, 3.0f))
         } else {
             val parts = languageTag.split("-", "_")
             val locale = if (parts.size >= 2) {
@@ -1364,7 +1528,14 @@ class PlaScreenReaderService : AccessibilityService() {
             ) {
                 engine.language = locale
             }
-            engine.setPitch(pitch.coerceIn(0.5f, 2.0f))
+            engine.setPitch((pitch * Menu200.factor(menu200, "pitch", ctx200)).coerceIn(0.5f, 3.0f))
+        }
+        try {
+            engine.setSpeechRate(
+                (rate * Menu200.factor(menu200, "rate", ctx200))
+                    .coerceIn(0.25f, 4.0f),
+            )
+        } catch (_: Exception) {
         }
         requestDuckFocus()
         val mode = if (interrupt) {
@@ -1375,7 +1546,8 @@ class PlaScreenReaderService : AccessibilityService() {
         val params = Bundle().apply {
             putFloat(
                 TextToSpeech.Engine.KEY_PARAM_VOLUME,
-                volume.coerceIn(0.1f, 1.0f),
+                (volume * Menu200.factor(menu200, "vol", ctx200))
+                    .coerceIn(0.05f, 1.0f),
             )
             putInt(
                 TextToSpeech.Engine.KEY_PARAM_STREAM,
@@ -1421,6 +1593,24 @@ class PlaScreenReaderService : AccessibilityService() {
         when (event.eventType) {
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {
                 rebuildNodesAsync()
+                vibrateForEvent("window")
+                val clsName = event.className?.toString().orEmpty()
+                if (clsName.contains("Dialog")) {
+                    playFeedbackSound("dialog")
+                }
+                val imePkg = try {
+                    Settings.Secure.getString(
+                        contentResolver,
+                        Settings.Secure.DEFAULT_INPUT_METHOD,
+                    )?.substringBefore("/") ?: ""
+                } catch (_: Exception) {
+                    ""
+                }
+                if (imePkg.isNotEmpty() &&
+                    event.packageName?.toString() == imePkg
+                ) {
+                    playFeedbackSound("keyboard")
+                }
                 if (!keepNavTypeOnWindowChange) {
                     // Jenis navigasi kembali ke yang pertama dicentang
                     // saat jendela berubah (kecuali bila "Tetap pada
@@ -1433,7 +1623,10 @@ class PlaScreenReaderService : AccessibilityService() {
                     }
                 }
                 val title = event.text.joinToString(" ").trim()
-                if (announceWindowTitle && title.isNotBlank()) {
+                if (announceWindowTitle &&
+                    Menu200.on(menu200, "m200_a_window") &&
+                    title.isNotBlank()
+                ) {
                     speak("Layar $title.", interrupt = true)
                 }
                 // Pengalihan jendela otomatis: baca elemen pertama
@@ -1451,6 +1644,10 @@ class PlaScreenReaderService : AccessibilityService() {
             }
             AccessibilityEvent.TYPE_VIEW_HOVER_ENTER -> {
                 val node = event.source ?: return
+                if (Menu200.on(menu200, "m200_a_focus")) {
+                    playFeedbackSound("focus")
+                    vibrateForEvent("focus")
+                }
                 lastHoveredNode?.recycle()
                 lastHoveredNode = node
                 lastHoverTimeMs = SystemClock.uptimeMillis()
@@ -1477,6 +1674,7 @@ class PlaScreenReaderService : AccessibilityService() {
                 }
             }
             AccessibilityEvent.TYPE_TOUCH_EXPLORATION_GESTURE_START -> {
+                playFeedbackSound("gesture")
                 // Bila "Sentuh layar untuk menghentikan ucapan" hidup,
                 // sentuhan pertama menghentikan ucapan yang sedang
                 // berjalan; elemen di bawah jari tetap dibacakan sesudahnya.
@@ -1540,10 +1738,20 @@ class PlaScreenReaderService : AccessibilityService() {
             AccessibilityEvent.TYPE_VIEW_FOCUSED,
             AccessibilityEvent.TYPE_VIEW_SELECTED,
             AccessibilityEvent.TYPE_VIEW_CLICKED -> {
+                if (event.eventType ==
+                    AccessibilityEvent.TYPE_VIEW_CLICKED &&
+                    Menu200.on(menu200, "m200_a_click")
+                ) {
+                    playFeedbackSound("select")
+                    vibrateForEvent("click")
+                }
                 val node = event.source ?: return
                 speakNode(node, interrupt = true)
             }
             AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED -> {
+                if (Menu200.on(menu200, "m200_a_typing")) {
+                    playFeedbackSound("focus")
+                }
                 val node = event.source ?: return
                 val text = node.text?.toString()?.trim().orEmpty()
                 if (text.isNotEmpty()) {
@@ -1556,7 +1764,9 @@ class PlaScreenReaderService : AccessibilityService() {
                     return
                 }
                 val pkg = event.packageName?.toString().orEmpty()
-                if (autoReadChat && chatPackages.contains(pkg)) {
+                if (autoReadChat && chatPackages.contains(pkg) &&
+                    Menu200.on(menu200, "m200_a_chat")
+                ) {
                     // Pesan obrolan dibacakan sendiri, walau bacaan
                     // notifikasi umum dimatikan.
                     playFeedbackSound("notify")
@@ -1565,10 +1775,13 @@ class PlaScreenReaderService : AccessibilityService() {
                         "Pesan obrolan. $text",
                         interrupt = false,
                         useNotificationVoice = true,
+                        context = "obrolan",
                     )
                     return
                 }
-                if (announceCaller && callPackages.contains(pkg)) {
+                if (announceCaller && callPackages.contains(pkg) &&
+                    Menu200.on(menu200, "m200_a_caller")
+                ) {
                     // Panggilan masuk dibacakan sendiri, walau bacaan
                     // notifikasi umum dimatikan.
                     playFeedbackSound("notify")
@@ -1577,25 +1790,67 @@ class PlaScreenReaderService : AccessibilityService() {
                         "Panggilan. $text",
                         interrupt = false,
                         useNotificationVoice = true,
+                        context = "panggilan",
                     )
                     return
                 }
                 if (!autoReadNotifications) {
                     return
                 }
+                val catKey = when {
+                    pkg.contains("youtube") || pkg.contains("music") ||
+                        pkg.contains("spotify") -> "m200_a_media"
+                    pkg.contains("facebook") || pkg.contains("instagram") ||
+                        pkg.contains("twitter") || pkg.contains("tiktok") ||
+                        pkg.contains("whatsapp") -> "m200_a_social"
+                    pkg.contains("tokopedia") || pkg.contains("shopee") ||
+                        pkg.contains("lazada") || pkg.contains("bukalapak") -> "m200_a_shop"
+                    pkg.contains("bank") || pkg.contains("bca") ||
+                        pkg.contains("dana") || pkg.contains("ovo") ||
+                        pkg.contains("gopay") -> "m200_a_bank"
+                    pkg.contains("news") || pkg.contains("detik") ||
+                        pkg.contains("kompas") -> "m200_a_news"
+                    pkg.startsWith("com.android") ||
+                        pkg.contains("systemui") -> "m200_a_system"
+                    pkg.contains("promo") -> "m200_a_promo"
+                    else -> ""
+                }
+                if (catKey.isNotEmpty() && !Menu200.on(menu200, catKey)) {
+                    return
+                }
+                var spokenText = "Notifikasi. $text"
+                if (Menu200.on(menu200, "m200_a_package")) {
+                    val appName = pkg.substringAfterLast(".")
+                    if (appName.isNotBlank()) {
+                        spokenText = "Notifikasi $appName. $text"
+                    }
+                }
+                if (Menu200.on(menu200, "m200_a_timeprefix")) {
+                    val jam = SimpleDateFormat("HH.mm", Locale("id", "ID"))
+                        .format(Date())
+                    spokenText = "Pukul $jam. $spokenText"
+                }
                 playFeedbackSound("notify")
                 vibrateForEvent("notify")
                 speak(
-                    "Notifikasi. $text",
+                    spokenText,
                     interrupt = false,
                     useNotificationVoice = true,
                 )
             }
             AccessibilityEvent.TYPE_VIEW_SCROLLED,
             AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> {
+                if (event.eventType ==
+                    AccessibilityEvent.TYPE_VIEW_SCROLLED &&
+                    Menu200.on(menu200, "m200_a_scroll")
+                ) {
+                    playFeedbackSound("scrolldown")
+                    vibrateForEvent("scroll")
+                }
                 rebuildNodesAsync()
                 // Umumkan konten yang berubah, bila pengaturannya hidup.
                 if (announceChangedContent &&
+                    Menu200.on(menu200, "m200_a_content") &&
                     event.eventType ==
                     AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
                 ) {
@@ -1639,8 +1894,8 @@ class PlaScreenReaderService : AccessibilityService() {
                     AccessibilityNodeInfo.ACTION_LONG_CLICK,
                 )
                 if (done) {
-                    playFeedbackSound("select")
-                    vibrateForEvent("activate")
+                    playFeedbackSound("longpress")
+                    vibrateForEvent("longpress")
                     speak("Klik lama.", interrupt = true)
                 }
             } catch (_: Exception) {
@@ -1893,6 +2148,93 @@ class PlaScreenReaderService : AccessibilityService() {
         }
     }
 
+    /** Info tambahan elemen dari menu Info ronde 2 (m200_i_*). */
+    private fun elementExtras200(node: AccessibilityNodeInfo): String {
+        if (menu200.isEmpty()) {
+            return ""
+        }
+        val parts = mutableListOf<String>()
+        fun on(k: String) = Menu200.on(menu200, k)
+        try {
+            if (on("m200_i_position") || on("m200_i_count")) {
+                val idx = synchronized(nodeLock) { nodeList.indexOf(node) }
+                val total = synchronized(nodeLock) { nodeList.size }
+                if (idx >= 0) {
+                    if (on("m200_i_position")) parts.add("Item ${idx + 1}")
+                    if (on("m200_i_count")) parts.add("dari $total")
+                }
+            }
+            if (on("m200_i_role")) {
+                node.className?.toString()?.substringAfterLast(".")
+                    ?.takeIf { it.isNotBlank() }?.let { parts.add(it) }
+            }
+            if (on("m200_i_checked") && node.isCheckable) {
+                parts.add(if (node.isChecked) "dicentang" else "tidak dicentang")
+            }
+            if (on("m200_i_selected")) {
+                parts.add(if (node.isSelected) "terpilih" else "tidak terpilih")
+            }
+            if (on("m200_i_expanded") &&
+                Build.VERSION.SDK_INT >= 30
+            ) {
+                parts.add(if (node.isExpanded) "terbuka" else "tertutup")
+            }
+            if (on("m200_i_enabled")) {
+                parts.add(if (node.isEnabled) "aktif" else "nonaktif")
+            }
+            if (on("m200_i_focused") && node.isFocused) {
+                parts.add("fokus masukan")
+            }
+            if (on("m200_i_clickable") && node.isClickable) {
+                parts.add("bisa diklik")
+            }
+            if (on("m200_i_longclick") && node.isLongClickable) {
+                parts.add("bisa ditekan lama")
+            }
+            if (on("m200_i_scrollable") && node.isScrollable) {
+                parts.add("bisa digulir")
+            }
+            if (on("m200_i_editable") && node.isEditable) {
+                parts.add("bisa ditulis")
+            }
+            if (on("m200_i_password") && node.isPassword) {
+                parts.add("kolom sandi")
+            }
+            if (on("m200_i_headinglevel") &&
+                Build.VERSION.SDK_INT >= 28 && node.isHeading
+            ) {
+                parts.add("judul")
+            }
+            if (on("m200_i_collection")) {
+                node.collectionItemInfo?.let {
+                    parts.add("baris ${it.rowIndex + 1} kolom ${it.columnIndex + 1}")
+                }
+            } else {
+                if (on("m200_i_row")) {
+                    node.collectionItemInfo?.let { parts.add("baris ${it.rowIndex + 1}") }
+                }
+                if (on("m200_i_column")) {
+                    node.collectionItemInfo?.let { parts.add("kolom ${it.columnIndex + 1}") }
+                }
+            }
+            if (on("m200_i_hint")) {
+                node.hintText?.toString()?.takeIf { it.isNotBlank() }
+                    ?.let { parts.add("petunjuk $it") }
+            }
+            if (on("m200_i_error")) {
+                node.error?.toString()?.takeIf { it.isNotBlank() }
+                    ?.let { parts.add("kesalahan $it") }
+            }
+            if (on("m200_i_viewid")) {
+                node.viewIdResourceName?.substringAfterLast("/")
+                    ?.takeIf { it.isNotBlank() }?.let { parts.add(it) }
+            }
+        } catch (_: Exception) {
+        }
+        val kept = parts.filter { it.isNotBlank() }
+        return if (kept.isEmpty()) "" else ". " + kept.joinToString(", ") + "."
+    }
+
     private fun speakNode(node: AccessibilityNodeInfo, interrupt: Boolean) {
         val text = nodeText(node) ?: return
         currentText = node.text?.toString()
@@ -1902,10 +2244,24 @@ class PlaScreenReaderService : AccessibilityService() {
         // salin yang disengaja (menu aksi, menu papan klip, gestur
         // salin). Jenis tampilan "Terjemahan": bacakan terjemahan.
         if (viewNavTypes.contains(NAV_TRANSLATE) && currentText.isNotBlank()) {
+            playFeedbackSound("translate")
             speakNodeTranslated(currentText)
             return
         }
-        speak(text, interrupt = interrupt)
+        val ctxNode = when {
+            try {
+                Build.VERSION.SDK_INT >= 28 && node.isHeading
+            } catch (_: Exception) {
+                false
+            } -> "judul"
+            isListItemNode(node) -> "daftar"
+            else -> "utama"
+        }
+        speak(
+            text + elementExtras200(node),
+            interrupt = interrupt,
+            context = ctxNode,
+        )
     }
 
     // ------------------------------------------------------------------
@@ -1941,6 +2297,7 @@ class PlaScreenReaderService : AccessibilityService() {
                 wrapped = true
             } else if (autoScrollPage) {
                 // Gulir halaman otomatis saat mencapai akhir halaman.
+                playFeedbackSound("pagescroll")
                 scrollScreen(forward = step > 0)
                 rebuildNodesAsync()
                 next = if (step > 0) 0 else nodes.size - 1
@@ -2067,6 +2424,8 @@ class PlaScreenReaderService : AccessibilityService() {
             (unitIndex + delta).coerceIn(0, units.size - 1)
         }
         unitIndex = next
+        playFeedbackSound(if (delta > 0) "right" else "left")
+        vibrateForEvent("move")
         val unit = units[next]
         val spoken = when (granularity) {
             TextUnits.CHARACTER -> "Huruf $unit"
@@ -2084,6 +2443,8 @@ class PlaScreenReaderService : AccessibilityService() {
      */
     private fun cycleNavType(delta: Int) {
         val ordered = pageNavTypes.sorted()
+            .filter { Menu200.navAllowed(menu200, it) }
+            .ifEmpty { pageNavTypes.sorted() }
         if (ordered.isEmpty()) {
             return
         }
@@ -2100,7 +2461,7 @@ class PlaScreenReaderService : AccessibilityService() {
             .edit()
             .putInt("granularity", granularity)
             .apply()
-        playFeedbackSound(if (delta > 0) "next" else "prev")
+        playFeedbackSound(if (delta > 0) "down" else "up")
         vibrateForEvent("move")
         speak(
             "Mode baca: ${navTypeName(currentNavType)}.",
@@ -2269,7 +2630,40 @@ class PlaScreenReaderService : AccessibilityService() {
             speak("Layar masih dibaca, coba lagi sebentar lagi.", interrupt = true)
             return
         }
-        val text = nodes.mapNotNull { nodeText(it) }
+        val text = nodes.filter { node ->
+            val cls = node.className?.toString().orEmpty()
+            val kind = ElementKinds.classify(
+                cls,
+                try {
+                    Build.VERSION.SDK_INT >= 28 && node.isHeading
+                } catch (_: Exception) {
+                    false
+                },
+            )
+            when {
+                kind == ElementKinds.HEADING ->
+                    Menu200.on(menu200, "m200_r_heading")
+                kind == ElementKinds.LINK ->
+                    Menu200.on(menu200, "m200_r_link")
+                kind == ElementKinds.BUTTON ->
+                    Menu200.on(menu200, "m200_r_button")
+                kind == ElementKinds.LIST ->
+                    Menu200.on(menu200, "m200_r_list")
+                kind == ElementKinds.CONTROL ->
+                    Menu200.on(menu200, "m200_r_control")
+                cls.contains("ImageView") || cls.contains("ImageButton") ->
+                    Menu200.on(menu200, "m200_r_image")
+                cls.contains("Switch") ->
+                    Menu200.on(menu200, "m200_r_switch")
+                cls.contains("Tab") ->
+                    Menu200.on(menu200, "m200_r_tab")
+                cls.contains("ProgressBar") || cls.contains("SeekBar") ->
+                    Menu200.on(menu200, "m200_r_bar")
+                cls.contains("TextView") || cls.contains("EditText") ->
+                    Menu200.on(menu200, "m200_r_text")
+                else -> true
+            }
+        }.mapNotNull { nodeText(it) }
             .joinToString(". ")
             .trim()
         if (text.isBlank()) {
@@ -2410,7 +2804,10 @@ class PlaScreenReaderService : AccessibilityService() {
                 "Baca jam dan baterai" -> readClockAndBattery()
                 "Gulir ke bawah" -> scrollScreen(forward = true)
                 "Gulir ke atas" -> scrollScreen(forward = false)
-                "Kembali" -> performGlobalAction(GLOBAL_ACTION_BACK)
+                "Kembali" -> {
+                    playFeedbackSound("back")
+                    performGlobalAction(GLOBAL_ACTION_BACK)
+                }
                 "Beranda" -> performGlobalAction(GLOBAL_ACTION_HOME)
                 "Berhenti membaca" -> setReading(false)
                 else -> speak("Menu ditutup.", interrupt = true)
@@ -2452,7 +2849,64 @@ class PlaScreenReaderService : AccessibilityService() {
             }
             MenuKind.CLIPBOARD -> when (choice) {
                 "Salin teks elemen" -> copyFocusedText()
+                "Salin layar" -> copyScreenText()
+                "Ucapkan teks elemen" -> {
+                    val node = synchronized(nodeLock) {
+                        nodeList.getOrNull(focusIndex)
+                    }
+                    val text = node?.text?.toString().orEmpty()
+                    if (text.isBlank()) {
+                        speak("Elemen ini tidak punya teks.", interrupt = true)
+                    } else {
+                        speak(text, interrupt = true)
+                    }
+                }
+                "Eja ucapan terakhir" -> {
+                    if (lastSpokenText.isBlank()) {
+                        speak("Belum ada ucapan.", interrupt = true)
+                    } else {
+                        speak(
+                            TextUnits.split(TextUnits.CHARACTER, lastSpokenText)
+                                .joinToString(" "),
+                            interrupt = true,
+                        )
+                    }
+                }
+                "Ulangi ucapan terakhir" -> {
+                    if (lastSpokenText.isBlank()) {
+                        speak("Belum ada ucapan.", interrupt = true)
+                    } else {
+                        speak(lastSpokenText, interrupt = true)
+                    }
+                }
                 "Tempel" -> pasteClipboardText()
+                "Potong" -> {
+                    val node = synchronized(nodeLock) {
+                        nodeList.getOrNull(focusIndex)
+                    }
+                    val done = try {
+                        node?.performAction(
+                            AccessibilityNodeInfo.ACTION_CUT,
+                        ) ?: false
+                    } catch (_: Exception) {
+                        false
+                    }
+                    speak(
+                        if (done) "Dipotong." else "Tidak bisa memotong.",
+                        interrupt = true,
+                    )
+                }
+                "Bersihkan papan klip" -> {
+                    try {
+                        val cm = getSystemService(
+                            Context.CLIPBOARD_SERVICE,
+                        ) as ClipboardManager
+                        cm.setPrimaryClip(ClipData.newPlainText("", ""))
+                        speak("Papan klip dibersihkan.", interrupt = true)
+                    } catch (_: Exception) {
+                        speak("Tidak bisa membersihkan papan klip.", interrupt = true)
+                    }
+                }
                 "Baca teks elemen" -> {
                     val node = synchronized(nodeLock) {
                         nodeList.getOrNull(focusIndex)
@@ -2480,6 +2934,7 @@ class PlaScreenReaderService : AccessibilityService() {
             return
         }
         if (copyTextToClipboard(text)) {
+            playFeedbackSound("copy")
             speak("Teks disalin.", interrupt = true)
         } else {
             speak("Teks gagal disalin.", interrupt = true)
@@ -2548,6 +3003,10 @@ class PlaScreenReaderService : AccessibilityService() {
             defaultGestureTheme
         }
         val key = gestureKeyForId(gestureId) ?: return false
+        val override200 = Menu200.gestureFor(menu200, key)
+        if (override200.isNotEmpty()) {
+            return runGestureFunction(override200)
+        }
         val function = mapping[key] ?: return false
         return runGestureFunction(function)
     }
@@ -2720,16 +3179,18 @@ class PlaScreenReaderService : AccessibilityService() {
 
     /** Buka menu papan klip. */
     private fun openClipboardMenu() {
-        openMenu(
-            MenuKind.CLIPBOARD,
-            listOf(
-                "Salin teks elemen",
-                "Tempel",
-                "Baca teks elemen",
-                "Tutup menu",
-            ),
-            "Menu papan klip",
-        )
+        val items = mutableListOf<String>()
+        if (Menu200.on(menu200, "m200_c_copy")) items.add("Salin teks elemen")
+        if (Menu200.on(menu200, "m200_c_copyscreen")) items.add("Salin layar")
+        if (Menu200.on(menu200, "m200_c_speaklast")) items.add("Ucapkan teks elemen")
+        if (Menu200.on(menu200, "m200_c_spelllast")) items.add("Eja ucapan terakhir")
+        if (Menu200.on(menu200, "m200_c_repeatlast")) items.add("Ulangi ucapan terakhir")
+        if (Menu200.on(menu200, "m200_c_paste")) items.add("Tempel")
+        if (Menu200.on(menu200, "m200_c_cut")) items.add("Potong")
+        if (Menu200.on(menu200, "m200_c_clearclip")) items.add("Bersihkan papan klip")
+        items.add("Baca teks elemen")
+        items.add("Tutup menu")
+        openMenu(MenuKind.CLIPBOARD, items, "Menu papan klip")
     }
 
     /** Tempel isi papan klip ke kolom teks yang sedang difokus. */
@@ -2762,7 +3223,7 @@ class PlaScreenReaderService : AccessibilityService() {
             false
         }
         if (pasted) {
-            playFeedbackSound("select")
+            playFeedbackSound("paste")
             speak("Ditempel.", interrupt = true)
         } else {
             speak(
@@ -3043,6 +3504,7 @@ class PlaScreenReaderService : AccessibilityService() {
 
     /** Tekan singkat tombol volume. */
     private fun handleVolumeShortPress(isUp: Boolean): Boolean {
+        playFeedbackSound(if (isUp) "volup" else "voldown")
         // Saat membaca teks panjang, tombol volume mengikuti
         // pengaturan "Saat membaca teks panjang, tekan tombol volume".
         if (currentText.length > 200) {
@@ -3132,7 +3594,9 @@ class PlaScreenReaderService : AccessibilityService() {
                         interrupt = true,
                     )
                 } else {
-                    playFeedbackSound(if (forward) "next" else "prev")
+                    playFeedbackSound(
+                        if (forward) "scrolldown" else "scrollup",
+                    )
                 }
                 return
             }

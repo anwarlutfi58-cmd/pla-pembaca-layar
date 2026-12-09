@@ -49,7 +49,7 @@ class ReaderChannel {
     await _channel.invokeMethod<void>('stopReading');
   }
 
-  /// Status layanan: aktif, sedang membaca, bahasa, kecepatan, nada,
+  /// Keadaan layanan: aktif, sedang membaca, bahasa, kecepatan, nada,
   /// dan status perlindungan (notifikasi latar depan, pengecualian
   /// baterai).
   static Future<Map<String, dynamic>> getStatus() async {
@@ -254,6 +254,22 @@ class ReaderChannel {
   static Future<void> setReadHints(bool enabled) async {
     await _channel.invokeMethod<void>('setReadHints',
         <String, dynamic>{'enabled': enabled});
+  }
+
+  /// Pratinjau berkas suara IMPOR pengguna untuk satu kejadian.
+  static Future<void> previewCustomSound(String event) async {
+    await _channel.invokeMethod<void>('previewCustomSound',
+        <String, dynamic>{'name': event});
+  }
+
+  /// Impor berkas suara dari penyimpanan HP untuk satu kejadian.
+  /// Mengembalikan nama berkas yang dipilih, atau null bila batal.
+  static Future<String?> importSound(String event) async {
+    final String? name = await _channel.invokeMethod<String>(
+      'importSound',
+      <String, dynamic>{'name': event},
+    );
+    return name;
   }
 
   /// Pratinjau satu suara efek menurut id-nya.

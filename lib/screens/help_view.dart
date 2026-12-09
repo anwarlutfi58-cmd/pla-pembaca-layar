@@ -196,7 +196,7 @@ class HelpScreen extends StatelessWidget {
         ),
         JieshuoRow(
           title: 'Menjaga layanan tetap hidup',
-          subtitle: 'Perlindungan latar belakang.',
+          subtitle: 'Latar.',
           onTap: () => _openLesson(
             context,
             'Menjaga layanan tetap hidup',
@@ -220,7 +220,7 @@ class HelpScreen extends StatelessWidget {
             'Kalau suara tidak keluar',
             'Periksa volume media HP, pastikan mesin TTS sudah '
             'terpasang dan bahasa Indonesia sudah tersedia di '
-            'Pengaturan TTS sistem, lalu ketuk "Tes suara" di "Plugin '
+            'Pengaturan TTS sistem, lalu ketuk tombol uji suara di "Plugin '
             'dan peralatan" di Beranda.',
           ),
         ),

@@ -137,17 +137,6 @@ class _GeneralSettingsScreenState extends State<GeneralSettingsScreen> {
           },
         ),
         JieshuoRow(
-          title: 'Menggunakan gerakan yang dibuat:',
-          subtitle: 'Gerakan bawaan CSR yang dipakai aplikasi ini.',
-          onTap: () {
-            Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (BuildContext context) => const GesturesScreen(),
-              ),
-            );
-          },
-        ),
-        JieshuoRow(
           title: 'Pengaturan gerakan yang dibuat',
           onTap: () {
             Navigator.of(context).push(

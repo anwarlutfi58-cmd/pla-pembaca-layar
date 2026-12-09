@@ -241,6 +241,15 @@ class MainActivity : FlutterActivity() {
                     PlaScreenReaderService.beepExternal()
                     result.success(null)
                 }
+                "previewCustomSound" -> {
+                    val name = call.argument<String>("name") ?: ""
+                    PlaScreenReaderService.previewCustomExternal(name)
+                    result.success(null)
+                }
+                "importSound" -> {
+                    val ev = call.argument<String>("name") ?: ""
+                    importSoundForEvent(ev, result)
+                }
                 "previewSound" -> {
                     val name = call.argument<String>("name") ?: ""
                     PlaScreenReaderService.previewSoundExternal(name)
@@ -371,6 +380,86 @@ class MainActivity : FlutterActivity() {
     }
 
     private var pendingMicResult: MethodChannel.Result? = null
+    private var pendingImportResult: MethodChannel.Result? = null
+    private var pendingImportEvent: String = ""
+    private val importRequestCode = 7201
+
+    /** Impor berkas suara untuk satu kejadian dari penyimpanan HP:
+     * pengguna memilih berkas audio, berkas disalin ke
+     * filesDir/custom_sounds/<kejadian>.ogg, dan kunci
+     * m200_snd_<kejadian> diisi "custom" supaya layanan memakainya. */
+    private fun importSoundForEvent(
+        event: String,
+        result: MethodChannel.Result,
+    ) {
+        if (event.isBlank()) {
+            result.success(null)
+            return
+        }
+        pendingImportResult = result
+        pendingImportEvent = event
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "audio/*"
+        }
+        try {
+            startActivityForResult(intent, importRequestCode)
+        } catch (_: Exception) {
+            pendingImportResult = null
+            result.success(null)
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(
+        requestCode: Int,
+        resultCode: Int,
+        data: Intent?,
+    ) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != importRequestCode) {
+            return
+        }
+        val result = pendingImportResult
+        pendingImportResult = null
+        val uri = data?.data
+        if (resultCode != RESULT_OK || uri == null) {
+            result?.success(null)
+            return
+        }
+        try {
+            val dir = java.io.File(filesDir, "custom_sounds")
+            if (!dir.exists()) {
+                dir.mkdirs()
+            }
+            val out = java.io.File(dir, pendingImportEvent + ".ogg")
+            contentResolver.openInputStream(uri)?.use { input ->
+                out.outputStream().use { output -> input.copyTo(output) }
+            }
+            var displayName = uri.lastPathSegment ?: "impor"
+            try {
+                contentResolver.query(uri, null, null, null, null)
+                    ?.use { cursor ->
+                        val idx = cursor.getColumnIndex(
+                            android.provider.OpenableColumns.DISPLAY_NAME,
+                        )
+                        if (idx >= 0 && cursor.moveToFirst()) {
+                            displayName = cursor.getString(idx) ?: displayName
+                        }
+                    }
+            } catch (_: Exception) {
+            }
+            prefs().edit()
+                .putString("m200_snd_" + pendingImportEvent, "custom")
+                .putString(
+                    "sound_custom_name_" + pendingImportEvent, displayName,
+                )
+                .apply()
+            result?.success(displayName)
+        } catch (_: Exception) {
+            result?.success(null)
+        }
+    }
 
     /** Pastikan izin mikrofon diberikan (untuk Dikte Suara). */
     private fun ensureMicrophonePermission(result: MethodChannel.Result) {
