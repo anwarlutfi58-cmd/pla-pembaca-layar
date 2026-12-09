@@ -39,7 +39,7 @@ jobs:
 
       - name: Uji unit Kotlin
         working-directory: android
-        run: ./gradlew :app:testDebugUnitTest --stacktrace
+        run: bash gradlew :app:testDebugUnitTest --stacktrace
 
       # Gagal keras bila secret kunci PLA belum dipasang di repo ini.
       - name: Dekode keystore rilis (wajib ada)
