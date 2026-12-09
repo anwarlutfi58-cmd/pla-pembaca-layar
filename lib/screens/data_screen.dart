@@ -35,7 +35,7 @@ class DataScreen extends StatelessWidget {
             onTap: () async {
               ReaderSettings.instance.dictionaryJson = '';
               await ReaderSettings.instance.save();
-              await applySettings();
+              await applySettings(ReaderSettings.instance);
               await ReaderChannel.speak('Kamus dihapus.');
             },
           ),
@@ -44,7 +44,7 @@ class DataScreen extends StatelessWidget {
             onTap: () async {
               ReaderSettings.instance.filterWordsJson = '';
               await ReaderSettings.instance.save();
-              await applySettings();
+              await applySettings(ReaderSettings.instance);
               await ReaderChannel.speak('Penyaring kata dihapus.');
             },
           ),

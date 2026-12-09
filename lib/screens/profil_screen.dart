@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../models/reader_settings.dart';
+
 import 'settings_apply.dart';
 
 /// Profil: set pengaturan bernama yang disimpan dari seluruh
@@ -101,7 +103,7 @@ class _ProfilScreenState extends State<ProfilScreen> {
         }
       }
     } catch (_) {}
-    await applySettings();
+    await applySettings(ReaderSettings.instance);
     setState(() => _status = 'Profil $name dipakai.');
   }
 

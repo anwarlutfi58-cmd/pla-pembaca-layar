@@ -475,40 +475,35 @@ class ReaderChannel {
     );
     return out;
   }
-}
-
-/// Metode saluran ronde 2 lanjutan (riwayat papan klip, OCR,
-/// model AI, jadwal tugas, pencadangan, menu layang, asisten suara).
-extension ReaderChannelRonde2 on ReaderChannel {
-  Future<List<String>> getClipHistory() async {
+  static Future<List<String>> getClipHistory() async {
     final List<dynamic>? r =
         await _channel.invokeMethod<List<dynamic>>('getClipHistory');
     return (r ?? <dynamic>[]).map((e) => e.toString()).toList();
   }
 
-  Future<void> deleteClipItem(int index) =>
+  static Future<void> deleteClipItem(int index) =>
       _channel.invokeMethod<void>('deleteClipItem', {'index': index});
 
-  Future<void> clearClipHistory() =>
+  static Future<void> clearClipHistory() =>
       _channel.invokeMethod<void>('clearClipHistory');
 
-  Future<bool> copyClipItem(int index) async =>
+  static Future<bool> copyClipItem(int index) async =>
       await _channel.invokeMethod<bool>('copyClipItem', {'index': index}) ??
       false;
 
-  Future<void> clearCustomSounds() =>
+  static Future<void> clearCustomSounds() =>
       _channel.invokeMethod<void>('clearCustomSounds');
 
-  Future<void> setOverlay(bool enabled) =>
+  static Future<void> setOverlay(bool enabled) =>
       _channel.invokeMethod<void>('setOverlay', {'enabled': enabled});
 
-  Future<void> startVoiceAssistant() =>
+  static Future<void> startVoiceAssistant() =>
       _channel.invokeMethod<void>('startVoiceAssistant');
 
-  Future<String?> ocrPickImage() =>
+  static Future<String?> ocrPickImage() =>
       _channel.invokeMethod<String>('ocrPickImage');
 
-  Future<String> aiTest({
+  static Future<String> aiTest({
     required String endpoint,
     required String apiKey,
     required String model,
@@ -522,7 +517,7 @@ extension ReaderChannelRonde2 on ReaderChannel {
       }) ??
       '';
 
-  Future<bool> scheduleTask(String text, int atMillis) async =>
+  static Future<bool> scheduleTask(String text, int atMillis) async =>
       await _channel.invokeMethod<bool>('scheduleTask', {
         'text': text,
         'at': atMillis,
@@ -537,12 +532,12 @@ extension ReaderChannelRonde2 on ReaderChannel {
         .toList();
   }
 
-  Future<void> cancelTask(int id) =>
+  static Future<void> cancelTask(int id) =>
       _channel.invokeMethod<void>('cancelTask', {'id': id});
 
-  Future<bool> backupExport() async =>
+  static Future<bool> backupExport() async =>
       await _channel.invokeMethod<bool>('backupExport') ?? false;
 
-  Future<bool> backupImport() async =>
+  static Future<bool> backupImport() async =>
       await _channel.invokeMethod<bool>('backupImport') ?? false;
 }

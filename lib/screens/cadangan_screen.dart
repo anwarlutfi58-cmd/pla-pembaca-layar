@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../models/reader_settings.dart';
 import '../services/reader_channel.dart';
 import 'settings_apply.dart';
 
@@ -38,7 +39,7 @@ class _CadanganScreenState extends State<CadanganScreen> {
             onTap: () async {
               final bool ok = await ReaderChannel.backupImport();
               if (ok) {
-                await applySettings();
+                await applySettings(ReaderSettings.instance);
               }
               if (mounted) {
                 setState(() => _status = ok
