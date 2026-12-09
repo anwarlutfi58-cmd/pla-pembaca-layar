@@ -59,13 +59,13 @@ jobs:
           PLA_KEYSTORE_PASSWORD: ${{ secrets.PLA_KEYSTORE_PASSWORD }}
           PLA_KEY_ALIAS: ${{ secrets.PLA_KEY_ALIAS }}
           PLA_KEY_PASSWORD: ${{ secrets.PLA_KEY_PASSWORD }}
-        run: flutter build apk --release
+        run: flutter build apk --release --split-per-abi
 
       - name: Verifikasi sidik jari kunci PLA
         shell: bash
         run: |
           APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
-          CERT=$("$APKSIGNER" verify --print-certs build/app/outputs/flutter-apk/app-release.apk | grep -i "SHA-256" | head -1)
+          CERT=$("$APKSIGNER" verify --print-certs build/app/outputs/flutter-apk/app-arm64-v8a-release.apk | grep -i "SHA-256" | head -1)
           echo "$CERT"
           # apksigner mencetak digest tanpa titik dua; samakan bentuknya.
           CERT_NORM=$(echo "$CERT" | tr -d ' :' | tr 'a-f' 'A-F')
@@ -80,5 +80,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: PLA-PembacaLayar
-          path: build/app/outputs/flutter-apk/app-release.apk
+          path: build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
           if-no-files-found: error
