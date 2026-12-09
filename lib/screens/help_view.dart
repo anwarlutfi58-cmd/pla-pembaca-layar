@@ -1,4 +1,8 @@
-part of 'help_screen.dart';
+import 'package:flutter/material.dart';
+import 'package:pla_pembaca_layar/screens/gestures_screen.dart';
+import 'package:pla_pembaca_layar/widgets/jieshuo_list.dart';
+import 'lesson_screen.dart';
+
 
 class HelpScreen extends StatelessWidget {
   const HelpScreen({super.key});

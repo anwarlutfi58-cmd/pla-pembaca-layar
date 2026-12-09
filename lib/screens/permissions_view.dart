@@ -1,4 +1,6 @@
-part of 'permissions_screen.dart';
+import 'package:flutter/material.dart';
+import 'package:pla_pembaca_layar/models/reader_settings.dart';
+
 
 class PermissionsScreen extends StatefulWidget {
   const PermissionsScreen({

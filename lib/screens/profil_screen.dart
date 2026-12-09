@@ -103,7 +103,7 @@ class _ProfilScreenState extends State<ProfilScreen> {
         }
       }
     } catch (_) {}
-    await applySettings(ReaderSettings.instance);
+    await applySettings(await ReaderSettings.load());
     setState(() => _status = 'Profil $name dipakai.');
   }
 

@@ -33,18 +33,22 @@ class DataScreen extends StatelessWidget {
           ListTile(
             title: const Text('Hapus kamus'),
             onTap: () async {
-              ReaderSettings.instance.dictionaryJson = '';
-              await ReaderSettings.instance.save();
-              await applySettings(ReaderSettings.instance);
+              final ReaderSettings settings =
+                  await ReaderSettings.load();
+              settings.dictionaryJson = '';
+              await settings.save();
+              await applySettings(settings);
               await ReaderChannel.speak('Kamus dihapus.');
             },
           ),
           ListTile(
             title: const Text('Hapus penyaring kata'),
             onTap: () async {
-              ReaderSettings.instance.filterWordsJson = '';
-              await ReaderSettings.instance.save();
-              await applySettings(ReaderSettings.instance);
+              final ReaderSettings settings =
+                  await ReaderSettings.load();
+              settings.filterWordsJson = '';
+              await settings.save();
+              await applySettings(settings);
               await ReaderChannel.speak('Penyaring kata dihapus.');
             },
           ),

@@ -524,7 +524,7 @@ class ReaderChannel {
       }) ??
       false;
 
-  Future<List<Map<String, dynamic>>> listTasks() async {
+  static Future<List<Map<String, dynamic>>> listTasks() async {
     final List<dynamic>? r =
         await _channel.invokeMethod<List<dynamic>>('listTasks');
     return (r ?? <dynamic>[])

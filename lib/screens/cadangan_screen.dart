@@ -39,7 +39,7 @@ class _CadanganScreenState extends State<CadanganScreen> {
             onTap: () async {
               final bool ok = await ReaderChannel.backupImport();
               if (ok) {
-                await applySettings(ReaderSettings.instance);
+                await applySettings(await ReaderSettings.load());
               }
               if (mounted) {
                 setState(() => _status = ok

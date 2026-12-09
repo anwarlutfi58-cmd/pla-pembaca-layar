@@ -1,4 +1,8 @@
-part of 'settings_screen.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:pla_pembaca_layar/models/reader_settings.dart';
+import 'package:pla_pembaca_layar/services/reader_channel.dart';
+
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({

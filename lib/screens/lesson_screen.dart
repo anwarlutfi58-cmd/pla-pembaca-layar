@@ -1,4 +1,7 @@
-part of 'help_screen.dart';
+import 'package:flutter/material.dart';
+import 'package:pla_pembaca_layar/screens/gestures_screen.dart';
+import 'package:pla_pembaca_layar/widgets/jieshuo_list.dart';
+
 
 class LessonScreen extends StatelessWidget {
   const LessonScreen({
