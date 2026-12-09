@@ -194,9 +194,9 @@ void main() {
       'clipboard',
     ]) {
       expect(
-        File('lib/screens/lmenu_' + kind + '_screen.dart').existsSync(),
+        File('lib/screens/lmenu_${kind}_screen.dart').existsSync(),
         isTrue,
-        reason: 'layar menu L hilang: ' + kind,
+        reason: 'layar menu L hilang: $kind',
       );
     }
   });
@@ -247,8 +247,8 @@ void main() {
       'timer_screen.dart',
       'kalkulator_screen.dart',
     ]) {
-      expect(File('lib/screens/' + f).existsSync(), isTrue,
-          reason: 'layar hilang: ' + f);
+      expect(File('lib/screens/$f').existsSync(), isTrue,
+          reason: 'layar hilang: $f');
     }
   });
 

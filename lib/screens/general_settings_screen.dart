@@ -1,2 +1,2 @@
-/// Barrel: tiap layar di berkasnya sendiri.
+// Barrel: tiap layar di berkasnya sendiri.
 export 'general_settings_view.dart';

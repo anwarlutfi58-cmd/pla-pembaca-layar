@@ -1,4 +1,4 @@
-/// Barrel: tiap layar di berkasnya sendiri.
+// Barrel: tiap layar di berkasnya sendiri.
 export 'hints_screen.dart';
 export 'list_settings_screen.dart';
 export 'label_pronunciation_screen.dart';
