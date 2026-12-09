@@ -2,9 +2,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pla_pembaca_layar/models/gesture_theme.dart';
 
 void main() {
-  test('gestur bawah-kiri adalah salin, sama dengan layanan Kotlin', () {
+  test('gestur bawah-kiri adalah papan klip, sama dengan Kotlin', () {
     expect(GestureTheme.defaultMapping['swipe_down_left'],
-        GestureTheme.copyText);
+        GestureTheme.clipboardMenu);
+    expect(GestureTheme.defaultMapping['swipe_down_right'],
+        GestureTheme.mainMenu);
   });
   test('fungsi salin bisa dipasang ke gestur apa pun', () {
     expect(GestureTheme.assignableFunctions, contains(GestureTheme.copyText));

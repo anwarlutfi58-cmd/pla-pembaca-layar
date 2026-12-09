@@ -207,7 +207,12 @@ void main() {
       'PlaScreenReaderService.kt',
     ).readAsStringSync();
     expect(svc, contains('ClipboardHistory.add'));
-    expect(svc, contains('clip_history'));
+    final String clipKt = File(
+      'android/app/src/main/kotlin/id/pla/pembacalayar/'
+      'ClipboardHistory.kt',
+    ).readAsStringSync();
+    expect(clipKt, contains('"clip_history"'));
+    expect(clipKt, contains('MAX_ITEMS = 50'));
     expect(
       File('lib/screens/clipboard_history_screen.dart').existsSync(),
       isTrue,
