@@ -152,11 +152,7 @@ class _DefaultGesturesScreenState extends State<DefaultGesturesScreen> {
             _save();
           },
         ),
-        const JieshuoRow(
-          title: 'Gunakan gerakan multi jari',
-          subtitle: 'Gerakan dua jari belum didukung.',
-        ),
-        const                 JieshuoRow(
+                JieshuoRow(
           title: 'Gunakan multipart gestur',
           subtitle: 'Usap dua arah, misalnya ke kiri lalu ke kanan.',
           checked: settings.multipartGestures,
