@@ -179,6 +179,29 @@ class ReaderChannel {
         <String, dynamic>{'package': packageName, 'label': label});
   }
 
+  /// Status mesin TTS dari layanan: 'running' (layanan berjalan),
+  /// 'active' (paket yang BENAR-BENAR dipakai layanan, kosong =
+  /// bawaan sistem), 'requested' (paket tersimpan yang diminta).
+  /// Inilah bukti mesin aktual — bukan keadaan centang di UI.
+  static Future<Map<String, Object>> getTtsEngineStatus() async {
+    final Map<dynamic, dynamic>? raw =
+        await _channel.invokeMethod<Map<dynamic, dynamic>>(
+      'getTtsEngineStatus',
+    );
+    if (raw == null) {
+      return <String, Object>{
+        'running': false,
+        'active': '',
+        'requested': '',
+      };
+    }
+    return <String, Object>{
+      'running': raw['running'] == true,
+      'active': raw['active'] as String? ?? '',
+      'requested': raw['requested'] as String? ?? '',
+    };
+  }
+
   /// Uji apakah satu mesin TTS merespons (dibuat sementara lalu
   /// dimatikan). Mengembalikan false bila mesin tidak merespons
   /// dalam 3 detik, supaya mesin yang rusak bisa ditolak dengan

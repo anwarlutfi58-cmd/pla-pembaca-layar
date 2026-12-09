@@ -172,8 +172,24 @@ class MainActivity : FlutterActivity() {
                 "setTtsEngine" -> {
                     val value = call.argument<String>("package") ?: ""
                     val label = call.argument<String>("label")
+                    // SIMPAN DULU ke berkas preferensi layanan: nilai
+                    // harus sampai ke layanan walau instance layanan
+                    // sedang kosong (pendengar perubahan preferensi
+                    // di layanan lalu memicu pembuatan ulang mesin).
+                    // Sebelumnya nilai hanya diteruskan ke instance
+                    // dan hilang bila layanan belum berjalan — UI
+                    // tercentang, mesin aktual tidak berubah.
+                    prefs().edit()
+                        .putString("tts_engine", value)
+                        .putString("tts_engine_label", label ?: "")
+                        .apply()
                     PlaScreenReaderService.setTtsEngineExternal(value, label)
                     result.success(null)
+                }
+                "getTtsEngineStatus" -> {
+                    result.success(
+                        PlaScreenReaderService.getTtsEngineStatusExternal(),
+                    )
                 }
                 "getActiveTtsEngine" -> {
                     result.success(

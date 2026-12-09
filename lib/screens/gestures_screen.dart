@@ -153,7 +153,8 @@ class GesturesScreen extends StatelessWidget {
             (Map<String, String> item) => Semantics(
               label:
                   '${item['gesture']}: ${item['action']}',
-              child: Card(
+              child: ExcludeSemantics(
+                child: Card(
                 margin: const EdgeInsets.only(bottom: 12),
                 child: Padding(
                   padding: const EdgeInsets.all(16),
@@ -173,6 +174,7 @@ class GesturesScreen extends StatelessWidget {
                   ),
                 ),
               ),
+                ),
             ),
           ),
         ],

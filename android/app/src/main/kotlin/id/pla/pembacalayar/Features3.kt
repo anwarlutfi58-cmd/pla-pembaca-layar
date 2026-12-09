@@ -88,7 +88,7 @@ object Features3 {
         "f3_history_copy_last" to false,
         "f3_bookmark_time" to true,
         "f3_last_count_on" to false,
-        "f3_notif_history_on" to true,
+        "f3_hourly_on" to false,
         "f3_notif_repeat_gesture" to true,
         "f3_bookmark_auto" to true,
         "f3_bookmark_restore" to true,
@@ -887,9 +887,16 @@ object Features3 {
     }
     fun battRepeatMin(v: Map<String, Any>): Int = intVal(v, "f3_batt_repeat_min").coerceIn(1, 60)
     fun pocketMuted(v: Map<String, Any>, near: Boolean, screenOn: Boolean): Boolean {
-        if (on(v, "f3_pocket_mode") && on(v, "f3_pocket_sensor") && near) return true
+        if (pocketEngaged(v, near, screenOn)) return true
         if (!screenOn && on(v, "f3_screen_off_mute")) return true
         return false
+    }
+    /** Keadaan saku tersendiri (#98/#99): mode saku hidup DAN pemicunya
+     * aktif — sensor kedekatan membaca dekat (bila sensor dipakai),
+     * atau layar mati sebagai penanda saku (bila sensor dimatikan). */
+    fun pocketEngaged(v: Map<String, Any>, near: Boolean, screenOn: Boolean): Boolean {
+        if (!on(v, "f3_pocket_mode")) return false
+        return if (on(v, "f3_pocket_sensor")) near else !screenOn
     }
     fun pocketSensorActive(v: Map<String, Any>): Boolean =
         on(v, "f3_pocket_mode") && on(v, "f3_pocket_sensor")
@@ -927,7 +934,9 @@ object Features3 {
         if (q.isBlank()) return list
         return list.filter { it.contains(q, ignoreCase = true) }
     }
-    fun notifHistoryEnabled(v: Map<String, Any>): Boolean = on(v, "f3_notif_history_on")
+    /** Riwayat notifikasi aktif selama batas riwayatnya (#145) > 0. */
+    fun notifHistoryEnabled(v: Map<String, Any>): Boolean =
+        intVal(v, "f3_notif_history_max") > 0
     fun notifRepeatGesture(v: Map<String, Any>): Boolean = on(v, "f3_notif_repeat_gesture")
     fun addToNotifHistory(list: List<String>, text: String, v: Map<String, Any>): List<String> {
         if (!notifHistoryEnabled(v) || text.isBlank()) return list
@@ -938,4 +947,86 @@ object Features3 {
         if (!on(v, "f3_daily_summary")) return ""
         return "Ringkasan harian. $spoken ucapan. $notif notifikasi."
     }
+
+    // ---------- pemicu berkala + perangkat (ronde 3B) ----------
+    /** Teks ringkasan notifikasi berkala (#17). */
+    fun summaryText(notifCount: Int, lastText: String): String {
+        if (notifCount <= 0) return ""
+        var s = "Ringkasan notifikasi. $notifCount notifikasi masuk " +
+            "sejak ringkasan terakhir."
+        if (lastText.isNotBlank()) s += " Terakhir: $lastText"
+        return s
+    }
+    /** Teks jadwal baca ringkasan berkala (#118). */
+    fun scheduleText(spoken: Int, notif: Int): String =
+        "Ringkasan berkala. $spoken ucapan dan $notif notifikasi " +
+            "sejak layanan mulai."
+    /** Jam berbunyi (#146 baru): teks pengumuman jam tepat. */
+    fun hourlyText(v: Map<String, Any>, hour: Int): String =
+        "Sekarang " + formatTime(v, hour, 0) + "."
+    /** Petakan aksi siaran perangkat ke kunci pengumuman (#102-106). */
+    fun announceEventFor(action: String): String? = when (action) {
+        "android.media.VOLUME_CHANGED_ACTION",
+        "android.media.EXTRA_VOLUME_STREAM_TYPE" -> "volume"
+        "android.media.RINGER_MODE_CHANGED" -> "ringer"
+        "android.intent.action.HEADSET_PLUG",
+        "android.bluetooth.device.action.ACL_CONNECTED" -> "headset"
+        "android.net.conn.CONNECTIVITY_CHANGE" -> "network"
+        else -> null
+    }
+    /** Peringkat urutan baca: 0 untuk golongan yang didahulukan. */
+    fun orderRank(order: String, kind: String): Int = when (order) {
+        "judul" -> if (kind == "judul") 0 else 1
+        "tombol" -> if (kind == "tombol") 0 else 1
+        "tautan" -> if (kind == "tautan") 0 else 1
+        "teks" -> if (kind == "teks") 0 else 1
+        else -> 0
+    }
+    /** Urutan efektif: urutan per aplikasi (#12) menang atas urutan
+     * baca umum (#69) bila bukan "biasa". */
+    fun effectiveOrder(v: Map<String, Any>, pkg: String): String {
+        val perApp = orderForPackage(v, pkg)
+        return if (perApp != "biasa") perApp else readOrder(v)
+    }
+    /** Indeks fokus awal (#76) dari daftar golongan elemen. */
+    fun firstFocusIndex(mode: String, kinds: List<String>): Int {
+        if (kinds.isEmpty()) return -1
+        return when (mode) {
+            "terakhir" -> kinds.size - 1
+            "judul" -> kinds.indexOf("judul").takeIf { it >= 0 } ?: 0
+            "tombol" -> kinds.indexOf("tombol").takeIf { it >= 0 } ?: 0
+            else -> 0
+        }
+    }
+    /** Elemen mirip iklan (#77): kelas tampilan iklan atau teks yang
+     * diawali kata iklan. */
+    fun isAdLike(className: String, text: String): Boolean {
+        val c = className.lowercase()
+        if (c.contains("adview") || c.contains("ads.") ||
+            c.contains("advert") || c.contains("bannerad")
+        ) {
+            return true
+        }
+        val t = text.trim().lowercase()
+        return t.startsWith("iklan") || t == "ad" || t.startsWith("sponsored")
+    }
+    /** Teks kode (#86): simbol program dibaca namanya. */
+    fun codeText(text: String): String {
+        val names = mapOf(
+            '{' to " kurung kurawal buka ", '}' to " kurung kurawal tutup ",
+            '(' to " kurung buka ", ')' to " kurung tutup ",
+            '[' to " kurung siku buka ", ']' to " kurung siku tutup ",
+            ';' to " titik koma ", '=' to " sama dengan ",
+            '<' to " lebih kecil ", '>' to " lebih besar ",
+            '#' to " pagar ", '@' to " at ",
+            '_' to " garis bawah ", '\\' to " garis miring balik ",
+            '|' to " pipa ", '~' to " gelombang ",
+        )
+        val sb = StringBuilder()
+        for (c in text) sb.append(names[c] ?: c.toString())
+        return sb.toString().replace(Regex(" +"), " ").trim()
+    }
+    /** Ucapan satu sel tabel dengan kepala kolomnya (#71/#72). */
+    fun tableCellSpeech(header: String, cell: String): String =
+        if (header.isBlank()) cell else "$header: $cell"
 }

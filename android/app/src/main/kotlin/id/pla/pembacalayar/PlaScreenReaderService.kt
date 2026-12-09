@@ -225,6 +225,16 @@ class PlaScreenReaderService : AccessibilityService() {
         fun getActiveTtsEngineExternal(): String =
             instance?.getActiveTtsEngine().orEmpty()
 
+        /** Status mesin TTS untuk aplikasi: layanan berjalan atau
+         * tidak, paket yang AKTIF dipakai, paket yang diminta. */
+        fun getTtsEngineStatusExternal(): Map<String, Any> =
+            instance?.ttsEngineStatus3()
+                ?: mapOf(
+                    "running" to false,
+                    "active" to "",
+                    "requested" to "",
+                )
+
         /** Simpan set jenis navigasi halaman (string "0,1,2,3"). */
         fun setPageNavTypesExternal(types: String) {
             val service = instance ?: return
@@ -361,6 +371,29 @@ class PlaScreenReaderService : AccessibilityService() {
     private var lastEventPkg3: String = ""
     private var proximityNear3: Boolean = false
     private var lastBattAnnounce3: Long = 0L
+    // Keadaan pemicu ronde 3B: ticker berkala, ringkasan, saku,
+    // kunci gestur, baca-ulang otomatis, posisi baca, profil.
+    private var tickerStarted3: Boolean = false
+    private var lastSummaryMs3: Long = 0L
+    private var lastScheduleMs3: Long = 0L
+    private var notifSinceSummary3: Int = 0
+    private var spokenTotal3: Int = 0
+    private var notifTotal3: Int = 0
+    private var lastDailyStamp3: String = ""
+    private var lastHourChime3: Int = -1
+    private var pocketEngaged3: Boolean = false
+    private var gestureSessionUnlocked3: Boolean = false
+    private var unlockDigit3: Int = 0
+    private var unlockBuffer3: String = ""
+    private var deviceReceiver: BroadcastReceiver? = null
+    private var prefListener3: SharedPreferences.OnSharedPreferenceChangeListener? = null
+    private var activeCtorEngine3: String = ""
+    private var lastProfileLabel3: String = ""
+    private var lastWindowPkg3: String = ""
+    private var lastNodeText3: String = ""
+    private var lastNodeIndex3: Int = -2
+    private var autoRepeatRunnable3: Runnable? = null
+    private var currentWindowPkg3: String = ""
     private var speechHistory3: List<String> = emptyList()
     private var notifHistory3: List<String> = emptyList()
     private var clipHistory: List<String> = emptyList()
@@ -509,6 +542,18 @@ class PlaScreenReaderService : AccessibilityService() {
         // siap (lihat announceActivationIfNeeded).
         playStartupSound()
         registerPowerReceiver()
+        registerDeviceReceiver3()
+        registerPrefListener3()
+        lastSummaryMs3 = System.currentTimeMillis()
+        lastScheduleMs3 = System.currentTimeMillis()
+        startTicker3()
+        // Pulih posisi baca (#149): sesudah daftar elemen pertama
+        // siap, kembalikan fokus ke posisi tersimpan terakhir.
+        if (Features3.bookmarkRestore(features3) &&
+            Features3.bookmarkEnabled(features3)
+        ) {
+            mainHandler.postDelayed({ restoreBookmark3(announce = false) }, 2500)
+        }
     }
 
     /** Penerima siaran daya/baterai: bunyi kejadian cas masuk, cas
@@ -594,6 +639,556 @@ class PlaScreenReaderService : AccessibilityService() {
      * Sesudah mesin baru berhasil dipakai, terapkan ulang bahasa,
      * kecepatan, dan nada, lalu ucapkan nama mesinnya sebagai bukti
      * suara yang keluar memang dari mesin yang dipilih. */
+    // ------------------------------------------------------------------
+    // Pemicu ronde 3B: ticker berkala, penerima perangkat, kunci
+    // gestur, posisi baca, eja/cari/ulang notif, mesin TTS
+    // ------------------------------------------------------------------
+
+    /** Ticker 30 detik: ringkasan notif (#17), jadwal baca (#118),
+     * ringkasan harian (#150), jam berbicara (#146), pengumuman
+     * nama profil saat berganti (#120), keadaan saku (#98). */
+    private fun startTicker3() {
+        if (tickerStarted3) return
+        tickerStarted3 = true
+        val tick = object : Runnable {
+            override fun run() {
+                try {
+                    tick3()
+                } catch (_: Exception) {
+                }
+                mainHandler.postDelayed(this, 30_000L)
+            }
+        }
+        mainHandler.postDelayed(tick, 30_000L)
+    }
+
+    private fun tick3() {
+        if (!readingEnabled) return
+        val now = System.currentTimeMillis()
+        val cal = java.util.Calendar.getInstance()
+        val hour = cal.get(java.util.Calendar.HOUR_OF_DAY)
+        val minute = cal.get(java.util.Calendar.MINUTE)
+        // Ringkasan notifikasi berkala.
+        val sinceSummaryMin = ((now - lastSummaryMs3) / 60_000L).toInt()
+        if (Features3.summaryDue(features3, sinceSummaryMin)) {
+            val text = Features3.summaryText(
+                notifSinceSummary3,
+                notifHistory3.firstOrNull().orEmpty(),
+            )
+            lastSummaryMs3 = now
+            notifSinceSummary3 = 0
+            if (text.isNotBlank()) {
+                speak(text, interrupt = false, useNotificationVoice = true)
+            }
+        }
+        // Jadwal baca ringkasan berkala.
+        val sinceScheduleMin = ((now - lastScheduleMs3) / 60_000L).toInt()
+        if (Features3.scheduleDue(features3, sinceScheduleMin)) {
+            lastScheduleMs3 = now
+            speak(
+                Features3.scheduleText(spokenTotal3, notifTotal3),
+                interrupt = false,
+            )
+        }
+        // Jam berbicara: tepat pada menit 0, sekali per jam.
+        if (Features3.on(features3, "f3_hourly_on") && minute == 0 &&
+            lastHourChime3 != hour
+        ) {
+            lastHourChime3 = hour
+            speak(Features3.hourlyText(features3, hour), interrupt = false)
+        }
+        // Ringkasan harian: diucapkan sekali saat hari berganti,
+        // berisi hitungan hari yang baru selesai.
+        val stamp = cal.get(java.util.Calendar.YEAR).toString() + "-" +
+            cal.get(java.util.Calendar.DAY_OF_YEAR).toString()
+        if (lastDailyStamp3.isEmpty()) {
+            lastDailyStamp3 = stamp
+        } else if (lastDailyStamp3 != stamp) {
+            val daily = Features3.dailySummary(
+                features3, spokenTotal3, notifTotal3,
+            )
+            lastDailyStamp3 = stamp
+            spokenTotal3 = 0
+            notifTotal3 = 0
+            if (daily.isNotBlank()) {
+                speak(daily, interrupt = false)
+            }
+        }
+        // Nama profil: umumkan saat label profil berganti.
+        val label = Features3.profileLabel(features3, hour)
+        if (lastProfileLabel3.isEmpty()) {
+            lastProfileLabel3 = label
+        } else if (label != lastProfileLabel3) {
+            lastProfileLabel3 = label
+            if (Features3.strVal(features3, "f3_profile_name").isNotBlank() ||
+                Features3.isNightProfile(features3, hour)
+            ) {
+                speak("Profil aktif: $label.", interrupt = false)
+            }
+        }
+        // Keadaan saku: getar pendek saat masuk/keluar saku (ucapan
+        // sedang ditahan saat saku aktif, jadi tandanya getaran).
+        val screenOn = (getSystemService(Context.POWER_SERVICE)
+            as? android.os.PowerManager)?.isInteractive ?: true
+        val engaged = Features3.pocketEngaged(
+            features3, proximityNear3, screenOn,
+        )
+        if (engaged != pocketEngaged3) {
+            pocketEngaged3 = engaged
+            vibratePattern(if (engaged) 1 else 0)
+            if (!engaged && Features3.on(features3, "f3_pocket_mode")) {
+                speak("Mode saku mati.", interrupt = false)
+            }
+        }
+    }
+
+    /** Penerima peristiwa perangkat (#102-106): volume, mode dering,
+     * headset, jaringan — didaftarkan saat runtime di layanan
+     * (siaran implisit modern tidak bisa lewat manifest). Rotasi
+     * layar ditangani onConfigurationChanged di bawah. */
+    private fun registerDeviceReceiver3() {
+        if (deviceReceiver != null) return
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                val action = intent.action ?: return
+                val event = Features3.announceEventFor(action) ?: return
+                if (!Features3.announceEnabled(features3, event)) return
+                when (event) {
+                    "volume" -> speak(
+                        "Volume berubah.",
+                        interrupt = false,
+                    )
+                    "ringer" -> {
+                        val mode = audioManager?.ringerMode
+                        val name = when (mode) {
+                            AudioManager.RINGER_MODE_SILENT -> "hening"
+                            AudioManager.RINGER_MODE_VIBRATE -> "getar"
+                            else -> "dering"
+                        }
+                        speak("Mode suara $name.", interrupt = false)
+                    }
+                    "headset" -> {
+                        val state = intent.getIntExtra("state", -1)
+                        if (state == 1) {
+                            speak("Headset tersambung.", interrupt = false)
+                        } else if (state == 0) {
+                            speak("Headset dicabut.", interrupt = false)
+                        }
+                    }
+                    "network" -> {
+                        val cm = getSystemService(
+                            Context.CONNECTIVITY_SERVICE,
+                        ) as? android.net.ConnectivityManager
+                        @Suppress("DEPRECATION")
+                        val connected = try {
+                            cm?.activeNetworkInfo?.isConnected == true
+                        } catch (_: Exception) {
+                            false
+                        }
+                        speak(
+                            if (connected) {
+                                "Jaringan tersambung."
+                            } else {
+                                "Jaringan terputus."
+                            },
+                            interrupt = false,
+                        )
+                    }
+                }
+            }
+        }
+        val filter = IntentFilter().apply {
+            addAction("android.media.VOLUME_CHANGED_ACTION")
+            addAction(AudioManager.RINGER_MODE_CHANGED_ACTION)
+            addAction(Intent.ACTION_HEADSET_PLUG)
+            @Suppress("DEPRECATION")
+            addAction(android.net.ConnectivityManager.CONNECTIVITY_ACTION)
+        }
+        try {
+            registerReceiver(receiver, filter)
+            deviceReceiver = receiver
+        } catch (_: Exception) {
+        }
+    }
+
+    /** Rotasi layar (#104): layanan menerima perubahan konfigurasi. */
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (Features3.announceEnabled(features3, "rotate")) {
+            val name = if (
+                newConfig.orientation ==
+                android.content.res.Configuration.ORIENTATION_LANDSCAPE
+            ) {
+                "mendatar"
+            } else {
+                "tegak"
+            }
+            speak("Layar diputar $name.", interrupt = false)
+        }
+    }
+
+    /** Pendengar perubahan preferensi: perubahan nilai tersimpan
+     * tts_engine (dari aplikasi atau penulis mana pun) memicu
+     * pembuatan ulang mesin di layanan saat itu juga — inilah
+     * rantai yang sebelumnya putus pada bug pilihan mesin TTS. */
+    private fun registerPrefListener3() {
+        if (prefListener3 != null) return
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener {
+            prefs, key ->
+            if (key == "tts_engine") {
+                val stored = prefs.getString("tts_engine", "") ?: ""
+                val label = prefs.getString("tts_engine_label", null)
+                applyEngineFromStored3(stored, label)
+            }
+            if (key != null && key.startsWith("f3_")) {
+                loadPrefs()
+            }
+        }
+        try {
+            getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .registerOnSharedPreferenceChangeListener(listener)
+            prefListener3 = listener
+        } catch (_: Exception) {
+        }
+    }
+
+    /** Daftar paket mesin TTS yang benar-benar terpasang. */
+    private fun installedEnginePackages3(): Set<String> {
+        val out = mutableSetOf<String>()
+        try {
+            val intent = Intent(TextToSpeech.Engine.INTENT_ACTION_TTS_SERVICE)
+            @Suppress("DEPRECATION")
+            val services = packageManager.queryIntentServices(intent, 0)
+            for (info in services) {
+                out.add(info.serviceInfo.packageName)
+            }
+        } catch (_: Exception) {
+        }
+        return out
+    }
+
+    /** Terapkan nilai mesin tersimpan: putuskan paket konstruktor
+     * lewat TtsEngineResolver; buat ulang hanya bila beda dari
+     * mesin aktif; umumkan dengan jujur bila nilai tersimpan
+     * menunjuk mesin yang tidak terpasang. */
+    fun applyEngineFromStored3(stored: String, label: String?) {
+        val decision = TtsEngineResolver.decide(
+            stored, installedEnginePackages3(),
+        )
+        if (!decision.storedValid) {
+            pendingFallbackMessage =
+                "Mesin ${label ?: stored} tidak terpasang. " +
+                    "Yang dipakai mesin bawaan sistem."
+            getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit().putString("tts_engine", "").apply()
+            if (activeCtorEngine3.isNotEmpty()) {
+                ttsEngine = ""
+                ttsInitAttempts = 0
+                ttsFallbackTried = false
+                initTts()
+            } else if (ttsReady) {
+                announceAfterInit()
+            }
+            return
+        }
+        if (!TtsEngineResolver.needsRebuild(activeCtorEngine3, decision)) {
+            return
+        }
+        setTtsEngine(decision.target, label)
+    }
+
+    /** Status mesin untuk aplikasi: yang diminta vs yang AKTIF. */
+    fun ttsEngineStatus3(): Map<String, Any> {
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return mapOf(
+            "running" to true,
+            "active" to activeCtorEngine3,
+            "requested" to (prefs.getString("tts_engine", "") ?: ""),
+        )
+    }
+
+    // ---------- posisi baca (#63-65, #142, #148, #149) ----------
+
+    private fun saveBookmark3(announce: Boolean) {
+        if (!Features3.bookmarkEnabled(features3)) {
+            if (announce) {
+                speak("Tandai posisi sedang mati.", interrupt = true)
+            }
+            return
+        }
+        val cal = java.util.Calendar.getInstance()
+        val stamp = Features3.bookmarkStamp(
+            features3,
+            cal.get(java.util.Calendar.HOUR_OF_DAY),
+            cal.get(java.util.Calendar.MINUTE),
+        )
+        try {
+            getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+                .putString("f3_bookmark_pkg", currentWindowPkg3)
+                .putInt("f3_bookmark_index", focusIndex)
+                .putString("f3_bookmark_text", lastSpokenText)
+                .putString("f3_bookmark_stamp", stamp)
+                .apply()
+        } catch (_: Exception) {
+        }
+        if (announce) {
+            speak(
+                "Posisi ditandai." +
+                    if (stamp.isNotBlank()) " $stamp." else "",
+                interrupt = true,
+            )
+        }
+    }
+
+    private fun restoreBookmark3(announce: Boolean) {
+        if (!Features3.resumeEnabled(features3) &&
+            !Features3.bookmarkRestore(features3)
+        ) {
+            if (announce) {
+                speak("Lanjut posisi sedang mati.", interrupt = true)
+            }
+            return
+        }
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val pkg = prefs.getString("f3_bookmark_pkg", "") ?: ""
+        val text = prefs.getString("f3_bookmark_text", "") ?: ""
+        val stamp = prefs.getString("f3_bookmark_stamp", "") ?: ""
+        val nodes = synchronized(nodeLock) { nodeList.toList() }
+        if (nodes.isEmpty()) {
+            if (announce) {
+                speak("Belum ada posisi tersimpan.", interrupt = true)
+            }
+            return
+        }
+        var idx = -1
+        if (text.isNotBlank()) {
+            idx = nodes.indexOfFirst { node ->
+                val t = node.text?.toString()
+                    ?: node.contentDescription?.toString().orEmpty()
+                t.isNotBlank() && text.contains(t.take(40))
+            }
+        }
+        if (idx < 0) {
+            idx = prefs.getInt("f3_bookmark_index", -1)
+        }
+        if (idx < 0 || idx >= nodes.size) {
+            if (announce) {
+                speak("Posisi tersimpan tidak ditemukan di layar ini.", interrupt = true)
+            }
+            return
+        }
+        if (pkg.isNotBlank() && currentWindowPkg3.isNotBlank() &&
+            pkg != currentWindowPkg3 && announce
+        ) {
+            speak("Posisi tersimpan dari aplikasi lain.", interrupt = false)
+        }
+        focusIndex = idx
+        val node = nodes[idx]
+        try {
+            node.performAction(
+                AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS,
+            )
+        } catch (_: Exception) {
+        }
+        if (announce && stamp.isNotBlank()) {
+            speak("Melanjutkan posisi $stamp.", interrupt = false)
+        }
+        speakNode(node, interrupt = true)
+    }
+
+    // ---------- fungsi gestur/menu ronde 3B ----------
+
+    /** Eja teks fokus (#31/#32): per kata memakai spellWord —
+     * fonetik + sebutan kapital mengikuti pengaturannya. */
+    private fun spellFocused3() {
+        val text = currentText.ifBlank { lastSpokenText }
+        if (text.isBlank()) {
+            speak("Tidak ada teks fokus untuk dieja.", interrupt = true)
+            return
+        }
+        val english = Features3.detectLang(text) == "en"
+        val spelled = text.split(Regex("\\s+"))
+            .filter { it.isNotBlank() }
+            .take(12)
+            .joinToString(". ") { w ->
+                "$w: " + Features3.spellWord(features3, w, english)
+            }
+        speak(spelled, interrupt = true)
+    }
+
+    /** Cari di layar (#65): lompat ke elemen pertama yang memuat
+     * kata cari tersimpan (f3_search_last). */
+    private fun findOnScreen3() {
+        val query = Features3.strVal(features3, "f3_search_last")
+        if (query.isBlank()) {
+            speak(
+                "Kata cari kosong. Isi dulu di fitur CariLayar.",
+                interrupt = true,
+            )
+            return
+        }
+        val nodes = synchronized(nodeLock) { nodeList.toList() }
+        val idx = nodes.indexOfFirst { node ->
+            val t = node.text?.toString()
+                ?: node.contentDescription?.toString().orEmpty()
+            Features3.findInText(t, query) >= 0
+        }
+        if (idx < 0) {
+            speak("$query tidak ditemukan di layar ini.", interrupt = true)
+            return
+        }
+        focusIndex = idx
+        try {
+            nodes[idx].performAction(
+                AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS,
+            )
+        } catch (_: Exception) {
+        }
+        speakNode(nodes[idx], interrupt = true)
+    }
+
+    /** Baca ulang notifikasi terakhir (#147, gerbang #27). */
+    private fun repeatLastNotif3() {
+        if (!Features3.notifRepeatGesture(features3) ||
+            !Features3.notifRepeatEnabled(features3)
+        ) {
+            speak("Baca ulang notifikasi sedang mati.", interrupt = true)
+            return
+        }
+        val last = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString("f3_last_notif", "") ?: ""
+        if (last.isBlank()) {
+            speak("Belum ada notifikasi tersimpan.", interrupt = true)
+            return
+        }
+        speak(
+            "Notifikasi terakhir. $last",
+            interrupt = true,
+            useNotificationVoice = true,
+        )
+    }
+
+    /** Fokus awal saat jendela berganti: cari label fokus per
+     * aplikasi (#11); bila tidak ada/tidak ketemu, pakai mode
+     * fokus awal (#76: pertama/judul/tombol/terakhir). */
+    private fun applyFirstFocus3() {
+        val nodes = synchronized(nodeLock) { nodeList.toList() }
+        if (nodes.isEmpty()) return
+        val label = Features3.focusLabelForPackage(
+            features3, currentWindowPkg3,
+        )
+        var idx = -1
+        if (label.isNotBlank()) {
+            idx = nodes.indexOfFirst { node ->
+                val t = node.text?.toString()
+                    ?: node.contentDescription?.toString().orEmpty()
+                t.contains(label, ignoreCase = true)
+            }
+        }
+        if (idx < 0) {
+            val kinds = nodes.map { node ->
+                val heading = try {
+                    Build.VERSION.SDK_INT >= 28 && node.isHeading
+                } catch (_: Exception) {
+                    false
+                }
+                ElementKinds.classify(
+                    node.className?.toString().orEmpty(), heading,
+                ) ?: "lain"
+            }
+            idx = Features3.firstFocusIndex(
+                Features3.firstFocusMode(features3), kinds,
+            )
+        }
+        if (idx < 0 || idx >= nodes.size) return
+        // Hanya pindahkan fokus bila pengguna belum berpindah
+        // sendiri ke elemen lain.
+        if (focusIndex in nodes.indices && focusIndex != idx &&
+            lastNodeIndex3 == focusIndex
+        ) {
+            return
+        }
+        focusIndex = idx
+        try {
+            nodes[idx].performAction(
+                AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS,
+            )
+        } catch (_: Exception) {
+        }
+        speakNode(nodes[idx], interrupt = false)
+    }
+
+    /** Cari di riwayat ucapan (#143). */
+    private fun searchHistory3() {
+        val hits = Features3.searchHistory(speechHistory3, features3)
+        val query = Features3.strVal(features3, "f3_history_search")
+        if (query.isBlank()) {
+            speak(
+                "Kata cari riwayat kosong. Isi dulu di fitur CariRiwayat.",
+                interrupt = true,
+            )
+            return
+        }
+        if (hits.isEmpty()) {
+            speak(
+                "Tidak ada riwayat yang memuat $query.",
+                interrupt = true,
+            )
+            return
+        }
+        speak(
+            "${hits.size} riwayat memuat $query. Pertama: ${hits.first()}",
+            interrupt = true,
+        )
+    }
+
+    /** Gerbang kunci gestur (#100/#101): saat terkunci, gestur
+     * hanya untuk memasukkan kode — geser kanan menaikkan angka,
+     * ketuk dua kali memilih angka, geser kiri menghapus, geser
+     * bawah mengirim kode. Jalan keluar lain: matikan KunciGestur
+     * dari aplikasi (nilai preferensi dibaca ulang tiap gestur). */
+    private fun gestureGate3(gestureId: Int): Boolean {
+        if (!Features3.gestureLocked(features3) || gestureSessionUnlocked3) {
+            return false
+        }
+        when (gestureId) {
+            GESTURE_SWIPE_RIGHT -> {
+                unlockDigit3 = (unlockDigit3 + 1) % 10
+                speak(unlockDigit3.toString(), interrupt = true)
+            }
+            GESTURE_SWIPE_LEFT -> {
+                unlockBuffer3 = unlockBuffer3.dropLast(1)
+                speak(
+                    if (unlockBuffer3.isEmpty()) {
+                        "Kode kosong."
+                    } else {
+                        "${unlockBuffer3.length} angka."
+                    },
+                    interrupt = true,
+                )
+            }
+            GESTURE_DOUBLE_TAP -> {
+                unlockBuffer3 += unlockDigit3.toString()
+                speak("Angka dipilih.", interrupt = true)
+            }
+            GESTURE_SWIPE_DOWN -> {
+                if (Features3.unlockOk(features3, unlockBuffer3)) {
+                    gestureSessionUnlocked3 = true
+                    unlockBuffer3 = ""
+                    speak("Kunci gestur dibuka.", interrupt = true)
+                } else {
+                    unlockBuffer3 = ""
+                    playFeedbackSound("error")
+                    speak("Kode salah. Gestur masih terkunci.", interrupt = true)
+                }
+            }
+            else -> {
+                speak("Gestur terkunci.", interrupt = true)
+            }
+        }
+        return true
+    }
+
     private fun initTts() {
         if (instance !== this) {
             return
@@ -603,6 +1198,23 @@ class PlaScreenReaderService : AccessibilityService() {
             tts?.shutdown()
         } catch (_: Exception) {
         }
+        // Paket konstruktor diputuskan TtsEngineResolver dari nilai
+        // tersimpan + daftar mesin terpasang: nilai yang menunjuk
+        // mesin tidak terpasang TIDAK diteruskan ke konstruktor —
+        // layanan memakai bawaan dan mengumumkannya dengan jujur.
+        val decision3 = TtsEngineResolver.decide(
+            ttsEngine, installedEnginePackages3(),
+        )
+        if (!decision3.storedValid && ttsEngine.isNotBlank()) {
+            pendingFallbackMessage =
+                "Mesin $ttsEngine tidak terpasang. " +
+                    "Yang dipakai mesin bawaan sistem."
+            ttsEngine = ""
+            getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit().putString("tts_engine", "").apply()
+        }
+        activeCtorEngine3 = decision3.target
+        val ctorPkg3 = decision3.constructorPackage
         tts = TextToSpeech(this, { status ->
             if (status == TextToSpeech.SUCCESS) {
                 ttsReady = true
@@ -667,7 +1279,7 @@ class PlaScreenReaderService : AccessibilityService() {
                     playFeedbackSound("error")
                 }
             }
-        }, if (ttsEngine.isEmpty()) null else ttsEngine)
+        }, ctorPkg3)
     }
 
     /** Apakah bahasa baca saat ini didukung mesin TTS yang aktif. */
@@ -788,6 +1400,19 @@ class PlaScreenReaderService : AccessibilityService() {
         } catch (_: Exception) {
         }
         powerReceiver = null
+        try {
+            deviceReceiver?.let { unregisterReceiver(it) }
+        } catch (_: Exception) {
+        }
+        deviceReceiver = null
+        try {
+            prefListener3?.let {
+                getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                    .unregisterOnSharedPreferenceChangeListener(it)
+            }
+        } catch (_: Exception) {
+        }
+        prefListener3 = null
         try {
             mediaPlayer?.release()
         } catch (_: Exception) {
@@ -1395,8 +2020,10 @@ class PlaScreenReaderService : AccessibilityService() {
         initTts()
     }
 
-    /** Paket mesin TTS yang BENAR-BENAR dipakai layanan saat ini. */
-    fun getActiveTtsEngine(): String = activeTtsEngine
+    /** Paket mesin TTS yang BENAR-BENAR dipakai layanan saat ini:
+     * paket yang diteruskan ke konstruktor TextToSpeech terakhir
+     * (keputusan TtsEngineResolver), "" berarti mesin bawaan. */
+    fun getActiveTtsEngine(): String = activeCtorEngine3
 
     /** Daftarkan atau lepas pendengar sensor kedekatan sesuai pengaturan. */
     private fun applyProximityListener() {
@@ -1529,27 +2156,45 @@ class PlaScreenReaderService : AccessibilityService() {
         if (!ttsReady) {
             return
         }
+        // Konteks suara: notifikasi memakai konteks "notif" kecuali
+        // pemanggil menetapkan konteks sendiri (mis. konteks suara
+        // per pengirim #28 dari contactCtx).
         val ctx200 = Features3.contextFor(
             features3, text,
-            if (useNotificationVoice) "notif" else context,
+            if (useNotificationVoice && context == "utama") {
+                "notif"
+            } else {
+                context
+            },
         )
         val screenOn3 = (getSystemService(Context.POWER_SERVICE)
             as? android.os.PowerManager)?.isInteractive ?: true
         if (Features3.pocketMuted(features3, proximityNear3, screenOn3)) {
             return
         }
+        // Prioritas kamus (#127): "aplikasi" = kamus per aplikasi
+        // (di dalam Features3.processText) berjalan SEBELUM kamus
+        // umum; "umum" = kamus umum dulu seperti sebelumnya.
+        val baseText3 = filterEmoji(text)
+        val processed3 = if (
+            Features3.strVal(features3, "f3_dict_priority") == "aplikasi"
+        ) {
+            applyDictionaryAndFilter(
+                Features3.processText(baseText3, features3, lastEventPkg3),
+            )
+        } else {
+            Features3.processText(
+                applyDictionaryAndFilter(baseText3),
+                features3, lastEventPkg3,
+            )
+        }
         val clean = Features3.withCount(
             features3,
-            Menu200.processText(
-                Features3.processText(
-                    applyDictionaryAndFilter(filterEmoji(text)),
-                    features3, lastEventPkg3,
-                ),
-                menu200,
-            ),
+            Menu200.processText(processed3, menu200),
         )
         if (clean.isNotBlank()) {
             lastSpokenText = clean
+            spokenTotal3++
         }
         if (clean.isNotBlank() && Features3.historyEnabled(features3)) {
             speechHistory3 = Features3.addToHistory(
@@ -1675,6 +2320,14 @@ class PlaScreenReaderService : AccessibilityService() {
         when (event.eventType) {
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {
                 rebuildNodesAsync()
+                val winPkg3 = event.packageName?.toString().orEmpty()
+                if (winPkg3.isNotBlank() && winPkg3 != currentWindowPkg3) {
+                    currentWindowPkg3 = winPkg3
+                    // Fokus awal jendela baru: label fokus per
+                    // aplikasi (#11) dulu, lalu mode fokus awal
+                    // umum (#76).
+                    mainHandler.postDelayed({ applyFirstFocus3() }, 700)
+                }
                 vibrateForEvent("window")
                 val clsName = event.className?.toString().orEmpty()
                 if (clsName.contains("Dialog")) {
@@ -1906,6 +2559,41 @@ class PlaScreenReaderService : AccessibilityService() {
                 if (catKey.isNotEmpty() && !Menu200.on(menu200, catKey)) {
                     return
                 }
+                // Judul/isi notifikasi dari ekstra Notification
+                // (parcelableData) bila ada — untuk NotifJudulSaja /
+                // IsiSaja / Pengirim / Grup / Panjang (#21-25) dan
+                // konteks suara per pengirim (#28).
+                var title3 = ""
+                var body3 = text
+                try {
+                    val notif3 = event.parcelableData
+                        as? android.app.Notification
+                    val extras3 = notif3?.extras
+                    if (extras3 != null) {
+                        title3 = extras3.getCharSequence(
+                            android.app.Notification.EXTRA_TITLE,
+                        )?.toString().orEmpty()
+                        val bodyExtra3 = extras3.getCharSequence(
+                            android.app.Notification.EXTRA_BIG_TEXT,
+                        )?.toString()
+                            ?: extras3.getCharSequence(
+                                android.app.Notification.EXTRA_TEXT,
+                            )?.toString().orEmpty()
+                        if (bodyExtra3.isNotBlank()) body3 = bodyExtra3
+                        val sub3 = extras3.getCharSequence(
+                            android.app.Notification.EXTRA_SUB_TEXT,
+                        )?.toString().orEmpty()
+                        if (sub3.isNotBlank() && title3.isNotBlank()) {
+                            // Nama grup obrolan menempel pada judul
+                            // sebagai "pengirim @ grup" untuk #24.
+                            title3 = "$title3 @ $sub3"
+                        }
+                    }
+                } catch (_: Exception) {
+                }
+                if (title3.isBlank()) {
+                    title3 = pkg.substringAfterLast(".")
+                }
                 // Keputusan ronde 3: lewati / diam (simpan saja) /
                 // baca, menurut aturan per aplikasi, jangan ganggu,
                 // kata kunci, dan profil malam.
@@ -1934,10 +2622,19 @@ class PlaScreenReaderService : AccessibilityService() {
                     } catch (_: Exception) {
                     }
                 }
+                notifSinceSummary3++
+                notifTotal3++
                 if (decision3 == "diam") {
                     return
                 }
-                var spokenText = "Notifikasi. $text"
+                // Bentuk ucapan notifikasi lewat notifText (#21-25):
+                // judul saja / isi saja / pengirim / grup / batas
+                // panjang — bukan lagi teks mentah peristiwa.
+                val shaped3 = Features3.notifText(features3, title3, body3)
+                if (shaped3.isBlank()) {
+                    return
+                }
+                var spokenText = "Notifikasi. $shaped3"
                 if (Menu200.on(menu200, "m200_a_package")) {
                     val appName = pkg.substringAfterLast(".")
                     if (appName.isNotBlank()) {
@@ -1951,10 +2648,14 @@ class PlaScreenReaderService : AccessibilityService() {
                 }
                 playFeedbackSound("notify")
                 vibrateForEvent("notify")
+                // Konteks suara per pengirim (#28): pengirim yang
+                // dikenal memakai konteks suaranya sendiri.
+                val ctx3 = Features3.contactCtx(features3, title3)
                 speak(
                     spokenText,
                     interrupt = false,
                     useNotificationVoice = true,
+                    context = ctx3,
                 )
                 // Kode verifikasi diucapkan sendiri, per digit,
                 // diulang menurut pengaturan ronde 3.
@@ -2056,6 +2757,23 @@ class PlaScreenReaderService : AccessibilityService() {
                 collectNodes(rootInActiveWindow, 0, fresh)
             } catch (_: Exception) {
             }
+            // Urutan baca (#69 umum / #12 per aplikasi): susun daftar
+            // elemen dengan golongan pilihan didahulukan (urut stabil,
+            // urutan asli dipertahankan di dalam golongan).
+            try {
+                val pkgR = fresh.firstOrNull()?.packageName
+                    ?.toString().orEmpty()
+                if (pkgR.isNotBlank()) currentWindowPkg3 = pkgR
+                val orderR = Features3.effectiveOrder(features3, pkgR)
+                if (orderR != "biasa" && fresh.size > 1) {
+                    val sortedR = fresh.sortedBy { node ->
+                        Features3.orderRank(orderR, kindOf3(node))
+                    }
+                    fresh.clear()
+                    fresh.addAll(sortedR)
+                }
+            } catch (_: Exception) {
+            }
             synchronized(nodeLock) {
                 nodeList.forEach { it.recycle() }
                 nodeList = fresh
@@ -2084,7 +2802,11 @@ class PlaScreenReaderService : AccessibilityService() {
             node?.recycle()
             return
         }
-        val keep = node.isVisibleToUser &&
+        // BacaTersembunyi (#79): elemen tak terlihat ikut dikumpulkan
+        // hanya bila pengaturannya hidup.
+        val visibleOk = node.isVisibleToUser ||
+            Features3.readHidden(features3)
+        var keep = visibleOk &&
             (node.text != null ||
                 node.contentDescription != null ||
                 node.isClickable ||
@@ -2092,6 +2814,25 @@ class PlaScreenReaderService : AccessibilityService() {
                 // Jelajahi lebih banyak fokus: sertakan juga elemen
                 // yang hanya bisa difokuskan.
                 (exploreMoreFocus && node.isFocusable))
+        if (keep) {
+            val clsN = node.className?.toString().orEmpty()
+            val labelN = node.text?.toString()
+                ?: node.contentDescription?.toString().orEmpty()
+            // LewatiGambar (#78): gambar tanpa label dilewati.
+            if (Features3.skipImages(features3) &&
+                (clsN.contains("ImageView") ||
+                    clsN.contains("ImageButton")) &&
+                labelN.isBlank()
+            ) {
+                keep = false
+            }
+            // LewatiIklan (#77): elemen mirip iklan dilewati.
+            if (keep && Features3.skipAds(features3) &&
+                Features3.isAdLike(clsN, labelN)
+            ) {
+                keep = false
+            }
+        }
         if (keep) {
             out.add(node)
         }
@@ -2101,6 +2842,22 @@ class PlaScreenReaderService : AccessibilityService() {
         if (!keep) {
             node.recycle()
         }
+    }
+
+    /** Golongan elemen untuk urutan baca ronde 3. */
+    private fun kindOf3(node: AccessibilityNodeInfo): String {
+        val heading = try {
+            Build.VERSION.SDK_INT >= 28 && node.isHeading
+        } catch (_: Exception) {
+            false
+        }
+        val cls = node.className?.toString().orEmpty()
+        return ElementKinds.classify(cls, heading)
+            ?: if (cls.contains("TextView") || cls.contains("EditText")) {
+                "teks"
+            } else {
+                "lain"
+            }
     }
 
     /** Nama jenis elemen dalam bahasa Indonesia, dari nama kelasnya. */
@@ -2292,10 +3049,32 @@ class PlaScreenReaderService : AccessibilityService() {
     }
 
     private fun speakNode(node: AccessibilityNodeInfo, interrupt: Boolean) {
-        val text = nodeText(node) ?: return
+        var text = nodeText(node) ?: return
         currentText = node.text?.toString()
             ?: node.contentDescription?.toString().orEmpty()
         unitIndex = -1
+        // UlangBaris (#80): baris yang sama pada fokus yang sama
+        // tidak diulang, kecuali pengaturannya hidup.
+        val nodeIdx3 = synchronized(nodeLock) { nodeList.indexOf(node) }
+        if (!Features3.repeatLine(features3) &&
+            text == lastNodeText3 && nodeIdx3 == lastNodeIndex3 &&
+            nodeIdx3 >= 0
+        ) {
+            return
+        }
+        lastNodeText3 = text
+        lastNodeIndex3 = nodeIdx3
+        // BacaKode (#86): teks yang tampak seperti kode dibaca
+        // dengan nama simbol.
+        if (Features3.readCode(features3) &&
+            currentText.any { it in "{}()[];=<>#@" }
+        ) {
+            text = Features3.codeText(currentText) +
+                elementExtras200(node)
+            speak(text, interrupt = interrupt)
+            afterSpeakNode3()
+            return
+        }
         // Salin TIDAK lagi otomatis: menyalin hanya lewat tindakan
         // salin yang disengaja (menu aksi, menu papan klip, gestur
         // salin). Jenis tampilan "Terjemahan": bacakan terjemahan.
@@ -2318,6 +3097,34 @@ class PlaScreenReaderService : AccessibilityService() {
             interrupt = interrupt,
             context = ctxNode,
         )
+        afterSpeakNode3()
+    }
+
+    /** Sesudah elemen dibacakan: simpan posisi otomatis (#148) dan
+     * jadwalkan baca-ulang otomatis (#91/#92) — dibatalkan begitu
+     * fokus berpindah ke elemen lain. */
+    private fun afterSpeakNode3() {
+        if (Features3.bookmarkAuto(features3)) {
+            saveBookmark3(announce = false)
+        }
+        autoRepeatRunnable3?.let { mainHandler.removeCallbacks(it) }
+        autoRepeatRunnable3 = null
+        if (Features3.autoRepeatOn(features3)) {
+            val txt = lastSpokenText
+            val idx = focusIndex
+            if (txt.isNotBlank()) {
+                val r = Runnable {
+                    if (readingEnabled && focusIndex == idx) {
+                        speak(txt, interrupt = false)
+                    }
+                }
+                autoRepeatRunnable3 = r
+                mainHandler.postDelayed(
+                    r,
+                    Features3.autoRepeatSec(features3) * 1000L,
+                )
+            }
+        }
     }
 
     // ------------------------------------------------------------------
@@ -2691,13 +3498,46 @@ class PlaScreenReaderService : AccessibilityService() {
     // ------------------------------------------------------------------
 
     fun readWholeScreen() {
-        val nodes = synchronized(nodeLock) { nodeList.toList() }
-        if (nodes.isEmpty()) {
+        val allNodes = synchronized(nodeLock) { nodeList.toList() }
+        if (allNodes.isEmpty()) {
             rebuildNodesAsync()
             speak("Layar masih dibaca, coba lagi sebentar lagi.", interrupt = true)
             return
         }
-        val text = nodes.filter { node ->
+        // ArahBaca (#89) + BacaDariFokus (#82): mulai dari fokus,
+        // arah mundur membaca dari fokus ke awal.
+        val mundur3 = Features3.readDir(features3) == "mundur"
+        var nodes = allNodes
+        if (Features3.readFromFocus(features3) &&
+            focusIndex in allNodes.indices
+        ) {
+            nodes = if (mundur3) {
+                allNodes.take(focusIndex + 1).reversed()
+            } else {
+                allNodes.drop(focusIndex)
+            }
+        } else if (mundur3) {
+            nodes = allNodes.reversed()
+        }
+        // ModeTabel (#71) + TabelKepala (#72): bila elemen punya
+        // info baris/kolom, baca sebagai tabel.
+        val tableText3 = buildTableText3(nodes)
+        if (tableText3 != null) {
+            speakChunked3(tableText3)
+            return
+        }
+        // ModeArtikel (#70): hanya elemen teks panjang + judul.
+        if (Features3.articleMode(features3)) {
+            val article = nodes.filter { node ->
+                val t = node.text?.toString()
+                    ?: node.contentDescription?.toString().orEmpty()
+                t.length >= 40 || kindOf3(node) == "judul"
+            }
+            if (article.isNotEmpty()) {
+                nodes = article
+            }
+        }
+        val filtered3 = nodes.filter { node ->
             val cls = node.className?.toString().orEmpty()
             val kind = ElementKinds.classify(
                 cls,
@@ -2730,15 +3570,45 @@ class PlaScreenReaderService : AccessibilityService() {
                     Menu200.on(menu200, "m200_r_text")
                 else -> true
             }
-        }.mapNotNull { nodeText(it) }
-            .joinToString(". ")
-            .trim()
+        }
+        // Pemetaan ke teks dengan BerhentiTautan (#83) dan
+        // RingkasDaftar/JumlahDaftar (#84/#85).
+        val parts3 = mutableListOf<String>()
+        var listRun3 = 0
+        var listSkipped3 = 0
+        for (node in filtered3) {
+            val t = nodeText(node) ?: continue
+            if (isListItemNode(node)) {
+                listRun3++
+                if (Features3.listCompact(features3) &&
+                    listRun3 > Features3.listMax(features3)
+                ) {
+                    listSkipped3++
+                    continue
+                }
+            } else {
+                listRun3 = 0
+            }
+            parts3.add(t)
+            if (Features3.stopAtLink(features3) &&
+                kindOf3(node) == "tautan"
+            ) {
+                break
+            }
+        }
+        if (listSkipped3 > 0) {
+            parts3.add("dan $listSkipped3 item daftar lainnya")
+        }
+        val text = parts3.joinToString(". ").trim()
         if (text.isBlank()) {
             speak("Tidak ada teks di layar ini.", interrupt = true)
             return
         }
-        // TTS membatasi panjang satu ucapan; potong per 900 karakter
-        // dan antrekan sisanya supaya seluruh layar terbaca.
+        speakChunked3(text)
+    }
+
+    /** Ucapkan teks panjang per potongan 900 karakter. */
+    private fun speakChunked3(text: String) {
         var first = true
         text.chunked(900).forEach { part ->
             if (!first && speechPauseMs > 0) {
@@ -2753,6 +3623,55 @@ class PlaScreenReaderService : AccessibilityService() {
             }
             speak(part, interrupt = first)
             first = false
+        }
+    }
+
+    /** Susun teks tabel dari info baris/kolom elemen (#71/#72).
+     * Null bila layar ini bukan tabel. */
+    private fun buildTableText3(
+        nodes: List<AccessibilityNodeInfo>,
+    ): String? {
+        val mode = Features3.tableMode(features3)
+        data class Cell3(val row: Int, val col: Int, val text: String)
+        val cells = mutableListOf<Cell3>()
+        for (node in nodes) {
+            val info = try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT) {
+                    node.collectionItemInfo
+                } else {
+                    null
+                }
+            } catch (_: Exception) {
+                null
+            } ?: continue
+            val t = nodeText(node) ?: continue
+            cells.add(Cell3(info.rowIndex, info.columnIndex, t))
+        }
+        if (cells.size < 2) return null
+        val headerRow = cells.minOf { it.row }
+        val headers = cells.filter { it.row == headerRow }
+            .sortedBy { it.col }
+        val useHeader = Features3.tableHeader(features3)
+        fun cellSpeech(c: Cell3): String {
+            if (!useHeader || c.row == headerRow) return c.text
+            val h = headers.firstOrNull { it.col == c.col }?.text
+                .orEmpty()
+            return Features3.tableCellSpeech(h, c.text)
+        }
+        return when (mode) {
+            "kolom" -> cells.groupBy { it.col }.toSortedMap()
+                .map { (col, group) ->
+                    "Kolom ${col + 1}: " + group.sortedBy { it.row }
+                        .joinToString(", ") { cellSpeech(it) }
+                }.joinToString(". ")
+            "sel" -> cells.sortedWith(
+                compareBy({ it.row }, { it.col }),
+            ).joinToString(". ") { cellSpeech(it) }
+            else -> cells.groupBy { it.row }.toSortedMap()
+                .map { (row, group) ->
+                    "Baris ${row + 1}: " + group.sortedBy { it.col }
+                        .joinToString(", ") { cellSpeech(it) }
+                }.joinToString(". ")
         }
     }
 
@@ -2857,6 +3776,8 @@ class PlaScreenReaderService : AccessibilityService() {
                 "rate_up", "rate_down", "volume_up", "volume_down",
                 "pause_resume", "notifications", "dictate", "recents",
                 "go_top", "go_bottom", "scroll_down", "scroll_up",
+                "spell_word", "bookmark_set", "bookmark_resume",
+                "find_screen", "repeat_notif", "history_search",
             )
         ) {
             runGestureFunction(lmenuId)
@@ -3035,6 +3956,11 @@ class PlaScreenReaderService : AccessibilityService() {
     override fun onGesture(gestureId: Int): Boolean {
         if (!readingEnabled) {
             return false
+        }
+        // Gerbang kunci gestur (#100/#101): saat terkunci semua
+        // gestur masuk ke jalur kode buka kunci.
+        if (gestureGate3(gestureId)) {
+            return true
         }
         if (menuKind != MenuKind.NONE) {
             return when (gestureId) {
@@ -3236,6 +4162,14 @@ class PlaScreenReaderService : AccessibilityService() {
                     speakNode(nodes[focusIndex], interrupt = true)
                 }
             }
+            // Fungsi ronde 3B (bisa ditetapkan ke gestur lewat tema
+            // gestur dan ke menu L): eja, posisi, cari, notif, riwayat.
+            "spell_word" -> spellFocused3()
+            "bookmark_set" -> saveBookmark3(announce = true)
+            "bookmark_resume" -> restoreBookmark3(announce = true)
+            "find_screen" -> findOnScreen3()
+            "repeat_notif" -> repeatLastNotif3()
+            "history_search" -> searchHistory3()
             "none" -> Unit
             else -> return false
         }
@@ -3683,8 +4617,17 @@ class PlaScreenReaderService : AccessibilityService() {
             }
             // Ronde 3: satu perintah gulir menggerakkan sekian
             // baris (f3_scroll_lines) pada node yang sama.
-            var scrolled = false
+            // CepatGulir (#74) + GulirHalus (#75): langkah gulir
+            // diberi jeda scrollSpeedMs antar langkah (bertahap
+            // lewat handler) bila gulir halus hidup atau jedanya
+            // bukan bawaan; selain itu langsung seperti sebelumnya.
             val times3 = Features3.scrollLines(features3)
+            val delay3 = Features3.scrollSpeedMs(features3)
+            if (Features3.scrollSmooth(features3) && times3 > 1) {
+                scrollSteps3(node, action, times3, delay3, forward)
+                return
+            }
+            var scrolled = false
             for (i3 in 0 until times3) {
                 val once3 = try {
                     node.performAction(action)
@@ -3717,6 +4660,54 @@ class PlaScreenReaderService : AccessibilityService() {
         } else {
             playFeedbackSound("error")
         }
+    }
+
+    /** Gulir bertahap (#75): satu langkah tiap [delayMs] sampai
+     * [steps] kali atau gulir gagal; pengumuman di akhir. */
+    private fun scrollSteps3(
+        node: AccessibilityNodeInfo,
+        action: Int,
+        steps: Int,
+        delayMs: Int,
+        forward: Boolean,
+    ) {
+        var done = 0
+        fun step() {
+            val ok = try {
+                node.performAction(action)
+            } catch (_: Exception) {
+                false
+            }
+            if (ok) {
+                done++
+                if (done < steps) {
+                    mainHandler.postDelayed({ step() }, delayMs.toLong())
+                    return
+                }
+            }
+            if (done > 0) {
+                rebuildNodesAsync()
+                if (scrollAnnounce) {
+                    speak(
+                        if (forward) {
+                            "Digulir ke bawah."
+                        } else {
+                            "Digulir ke atas."
+                        },
+                        interrupt = true,
+                    )
+                } else {
+                    playFeedbackSound(
+                        if (forward) "scrolldown" else "scrollup",
+                    )
+                }
+            } else if (scrollAnnounce) {
+                speak("Tidak ada yang bisa digulir.", interrupt = true)
+            } else {
+                playFeedbackSound("error")
+            }
+        }
+        step()
     }
 
     /** Salin semua teks layar ke papan klip. */

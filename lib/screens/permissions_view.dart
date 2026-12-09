@@ -80,9 +80,9 @@ class _PermissionsScreenState extends State<PermissionsScreen> {
         title: const Text('Izin & Kenapa Diperlukan'),
         automaticallyImplyLeading: !widget.firstRun,
       ),
-      body: Semantics(
-        label: 'Layar izin dan kenapa diperlukan',
-        child: ListView(
+      // Tanpa bungkus Semantics berlabel di seluruh layar: judul
+      // sudah diumumkan AppBar, isi dibaca per baris satu kali.
+      body: ListView(
           padding: const EdgeInsets.all(20),
           children: <Widget>[
             Text(
@@ -120,7 +120,6 @@ class _PermissionsScreenState extends State<PermissionsScreen> {
             ),
           ],
         ),
-      ),
     );
   }
 }
@@ -136,7 +135,8 @@ class _PermissionCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Semantics(
       label: '${item.title}. ${item.line}',
-      child: Card(
+      child: ExcludeSemantics(
+        child: Card(
         margin: const EdgeInsets.only(bottom: 12),
         child: Padding(
           padding: const EdgeInsets.all(16),
@@ -156,6 +156,7 @@ class _PermissionCard extends StatelessWidget {
           ),
         ),
       ),
+        ),
     );
   }
 }

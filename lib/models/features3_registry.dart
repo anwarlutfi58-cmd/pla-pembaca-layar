@@ -151,7 +151,7 @@ const List<Features3Def> features3Defs = <Features3Def>[
   Features3Def('CariRiwayat', 'f3_history_search', 'text', '', 0, 0, <String>[], <String, String>{}, 'Kata cari terakhir pada riwayat ucapan'),
   Features3Def('HitungUcapan', 'f3_last_count_on', 'bool', false, 0, 1, <String>[], <String, String>{}, 'Jumlah kata ucapan diumumkan sesudah membaca'),
   Features3Def('BatasRiwayatNotif', 'f3_notif_history_max', 'slider', 10, 3, 50, <String>[], <String, String>{}, 'Riwayat notifikasi terakhir disimpan sekian'),
-  Features3Def('NotifSimpan', 'f3_notif_history_on', 'bool', true, 0, 1, <String>[], <String, String>{}, 'Notifikasi terakhir disimpan untuk dibaca ulang'),
+  Features3Def('JamBerbicara', 'f3_hourly_on', 'bool', false, 0, 1, <String>[], <String, String>{}, 'Jam diumumkan dengan suara tiap jam tepat'),
   Features3Def('UlangNotifGestur', 'f3_notif_repeat_gesture', 'bool', true, 0, 1, <String>[], <String, String>{}, 'Gestur baca ulang memakai notifikasi terakhir'),
   Features3Def('PosisiSimpanOtomatis', 'f3_bookmark_auto', 'bool', true, 0, 1, <String>[], <String, String>{}, 'Posisi baca disimpan otomatis tiap elemen'),
   Features3Def('PulihPosisi', 'f3_bookmark_restore', 'bool', true, 0, 1, <String>[], <String, String>{}, 'Posisi baca dipulihkan saat layanan mulai'),

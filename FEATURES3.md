@@ -151,7 +151,7 @@ Features3.kt (kunci f3_*).
 143. CariRiwayat — Kata cari terakhir pada riwayat ucapan
 144. HitungUcapan — Jumlah kata ucapan diumumkan sesudah membaca
 145. BatasRiwayatNotif — Riwayat notifikasi terakhir disimpan sekian
-146. NotifSimpan — Notifikasi terakhir disimpan untuk dibaca ulang
+146. JamBerbicara — Jam diumumkan dengan suara tiap jam tepat
 147. UlangNotifGestur — Gestur baca ulang memakai notifikasi terakhir
 148. PosisiSimpanOtomatis — Posisi baca disimpan otomatis tiap elemen
 149. PulihPosisi — Posisi baca dipulihkan saat layanan mulai

@@ -55,12 +55,26 @@ class JieshuoRow extends StatelessWidget {
       if (checked != null) checked! ? 'hidup' : 'mati',
       if (selected) 'terpilih',
     ].join(', ');
+    // SATU baris = SATU simpul semantik: label gabungan hanya ada di
+    // simpul Semantics ini, dan seluruh anak (teks judul/nilai/
+    // keterangan + InkWell) dikeluarkan dari pohon semantik dengan
+    // ExcludeSemantics. Tanpa itu, pembaca layar membaca label ini
+    // LALU teks anaknya lagi — judul terdengar dobel ("Cari-Cari")
+    // dan baris jadi dua pemberhentian fokus. Ketukan aksesibilitas
+    // dijalankan lewat onTap simpul ini; ketukan sentuh langsung
+    // tetap lewat InkWell di bawah.
+    final VoidCallback? tapHandler = onTap ??
+        (onChecked == null
+            ? null
+            : () => onChecked!(!(checked ?? false)));
     final Widget row = Semantics(
       label: semanticLabel,
-      button: onTap != null,
+      button: tapHandler != null,
       checked: checked,
       selected: selected,
-      child: InkWell(
+      onTap: tapHandler,
+      child: ExcludeSemantics(
+        child: InkWell(
         onTap: onTap ??
             (onChecked == null
                 ? null
@@ -127,6 +141,7 @@ class JieshuoRow extends StatelessWidget {
               ),
             ],
           ),
+        ),
         ),
       ),
     );
@@ -217,19 +232,21 @@ Future<double?> showNumberEditor(
                   ),
                 ),
                 const SizedBox(height: 16),
-                Semantics(
-                  label: '$title ${format(temp)}',
-                  child: Slider(
-                    value: temp,
-                    min: min,
-                    max: max,
-                    divisions: divisions,
-                    onChanged: (double value) {
-                      setState(() {
-                        temp = value;
-                      });
-                    },
-                  ),
+                // Tanpa bungkus Semantics berlabel: penggeser
+                // mengumumkan nilainya sendiri satu kali; judul
+                // sudah ada sebagai judul dialog dan nilai besar
+                // di atasnya. Bungkus berlabel membuat nilai
+                // terdengar dua kali.
+                Slider(
+                  value: temp,
+                  min: min,
+                  max: max,
+                  divisions: divisions,
+                  onChanged: (double value) {
+                    setState(() {
+                      temp = value;
+                    });
+                  },
                 ),
               ],
             ),

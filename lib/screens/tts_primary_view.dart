@@ -53,6 +53,39 @@ class _TtsPrimaryScreenState extends State<TtsPrimaryScreen> {
     } on PlatformException {
       activeEngine = '';
     }
+    // Selaraskan centang dengan mesin AKTUAL dari layanan: bila
+    // layanan berjalan dan mesin aktifnya beda dari pilihan
+    // tersimpan (mis. mesin pilihan gagal dipakai dan layanan
+    // jatuh ke bawaan), pilihan di UI dikoreksi ke mesin aktual
+    // supaya centang tidak lagi berbohong.
+    try {
+      final Map<String, Object> status =
+          await ReaderChannel.getTtsEngineStatus();
+      final bool running = status['running'] == true;
+      final String active = status['active'] as String? ?? '';
+      final String requested = status['requested'] as String? ?? '';
+      // Hanya selaraskan bila layanan sudah menetap: nilai yang
+      // diminta layanan sama dengan yang aktif di layanan. Bila
+      // masih beda, layanan sedang berganti mesin — jangan ganggu.
+      if (running && requested == active && active != settings.ttsEngine) {
+        settings.ttsEngine = active;
+        await settings.save();
+        activeEngine = active;
+        if (mounted && showMessage) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                'Mesin yang aktif di layanan: '
+                '${active.isEmpty ? 'Mesin bawaan sistem' : active}. '
+                'Pilihan diselaraskan.',
+              ),
+            ),
+          );
+        }
+      }
+    } on PlatformException {
+      // Layanan belum berjalan; tidak ada yang diselaraskan.
+    }
     if (mounted) {
       setState(() {
         _engines = engines;

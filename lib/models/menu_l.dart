@@ -35,6 +35,12 @@ class MenuL {
     'cut': 'Potong',
     'delete_top': 'Hapus salinan teratas',
     'delete_all': 'Hapus semua salinan',
+    'spell_word': 'Eja kata fokus',
+    'bookmark_set': 'Tandai posisi baca',
+    'bookmark_resume': 'Lanjut posisi baca',
+    'find_screen': 'Cari di layar',
+    'repeat_notif': 'Baca ulang notifikasi',
+    'history_search': 'Cari di riwayat ucapan',
   };
 
   static const Map<String, List<String>> defaults = <String, List<String>>{
@@ -58,17 +64,21 @@ class MenuL {
       'notifications', 'stop_reading', 'start_reading', 'rate_up',
       'rate_down', 'volume_up', 'volume_down', 'pause_resume',
       'dictate', 'translate', 'ocr', 'go_top', 'go_bottom',
-      'copy_screen',
+      'copy_screen', 'spell_word', 'bookmark_set', 'bookmark_resume',
+      'find_screen', 'repeat_notif', 'history_search',
     ],
     'action': <String>[
       'activate', 'copy_text', 'read_text', 'spell', 'copy_screen',
       'cut', 'translate', 'read_clock', 'dictate', 'ocr',
+      'spell_word', 'bookmark_set', 'bookmark_resume', 'find_screen',
     ],
     'extra': <String>[
       'read_clock', 'read_screen', 'copy_screen', 'back', 'home',
       'notifications', 'rate_up', 'rate_down', 'volume_up',
       'volume_down', 'pause_resume', 'dictate', 'translate', 'ocr',
       'stop_reading', 'start_reading', 'go_top', 'go_bottom',
+      'spell_word', 'bookmark_set', 'bookmark_resume', 'find_screen',
+      'repeat_notif', 'history_search',
     ],
     'clipboard': <String>[
       'paste', 'cut', 'delete_top', 'delete_all', 'copy_screen',

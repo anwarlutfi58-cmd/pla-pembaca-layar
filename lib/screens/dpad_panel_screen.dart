@@ -27,18 +27,18 @@ class DpadPanelScreen extends StatelessWidget {
     String label,
     String direction,
   ) {
-    return Semantics(
-      label: 'Panah $label',
-      button: true,
-      child: SizedBox(
-        width: 96,
-        height: 96,
-        child: FilledButton(
-          onPressed: () => _press(context, direction),
-          child: Text(
-            label,
-            style: const TextStyle(fontSize: 28),
-          ),
+    // Tanpa bungkus Semantics berlabel di atas tombol: label lengkap
+    // diberikan lewat semanticsLabel teks tombol, jadi simpul tombol
+    // tetap satu dan labelnya terbaca satu kali ("Panah Atas").
+    return SizedBox(
+      width: 96,
+      height: 96,
+      child: FilledButton(
+        onPressed: () => _press(context, direction),
+        child: Text(
+          label,
+          semanticsLabel: 'Panah $label',
+          style: const TextStyle(fontSize: 28),
         ),
       ),
     );

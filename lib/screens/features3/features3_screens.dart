@@ -149,7 +149,7 @@ part 'f141_tandaiwaktu.dart';
 part 'f142_caririwayat.dart';
 part 'f143_hitungucapan.dart';
 part 'f144_batasriwayatnotif.dart';
-part 'f145_notifsimpan.dart';
+part 'f145_jamberbicara.dart';
 part 'f146_ulangnotifgestur.dart';
 part 'f147_posisisimpanotomatis.dart';
 part 'f148_pulihposisi.dart';

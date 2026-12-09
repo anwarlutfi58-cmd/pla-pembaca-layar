@@ -40,6 +40,12 @@ object MenuL {
         "cut" to "Potong",
         "delete_top" to "Hapus salinan teratas",
         "delete_all" to "Hapus semua salinan",
+        "spell_word" to "Eja kata fokus",
+        "bookmark_set" to "Tandai posisi baca",
+        "bookmark_resume" to "Lanjut posisi baca",
+        "find_screen" to "Cari di layar",
+        "repeat_notif" to "Baca ulang notifikasi",
+        "history_search" to "Cari di riwayat ucapan",
     )
 
     val defaults: Map<String, List<String>> = mapOf(

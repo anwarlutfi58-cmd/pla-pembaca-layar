@@ -29,15 +29,32 @@ Future<Set<int>?> showMultiChoiceDialog(
                   final int id = ids[index];
                   final bool enabled = isEnabled(id);
                   final bool checked = temp.contains(id);
+                  void toggle() {
+                    setState(() {
+                      if (checked) {
+                        temp.remove(id);
+                      } else {
+                        temp.add(id);
+                      }
+                    });
+                  }
+
+                  // Satu simpul per baris: label + keadaan centang
+                  // hanya di simpul Semantics ini (ketukan
+                  // aksesibilitas lewat onTap-nya); ListTile di
+                  // bawah dikeluarkan dari semantik supaya judulnya
+                  // tidak terbaca kedua kali.
                   return Semantics(
                     button: true,
                     checked: checked,
                     enabled: enabled,
+                    onTap: enabled ? toggle : null,
                     label: ReaderSettings.navTypeLabel(id) +
                         (enabled
                             ? ''
                             : '. ${unavailableReason(id)}'),
-                    child: ListTile(
+                    child: ExcludeSemantics(
+                      child: ListTile(
                       title: Text(ReaderSettings.navTypeLabel(id)),
                       subtitle: enabled
                           ? null
@@ -50,17 +67,8 @@ Future<Set<int>?> showMultiChoiceDialog(
                             ? Theme.of(context).colorScheme.primary
                             : Theme.of(context).disabledColor,
                       ),
-                      onTap: enabled
-                          ? () {
-                              setState(() {
-                                if (checked) {
-                                  temp.remove(id);
-                                } else {
-                                  temp.add(id);
-                                }
-                              });
-                            }
-                          : null,
+                      onTap: enabled ? toggle : null,
+                      ),
                     ),
                   );
                 },

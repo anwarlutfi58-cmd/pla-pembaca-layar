@@ -67,10 +67,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
         padding: const EdgeInsets.all(20),
         children: <Widget>[
           _sectionTitle(context, 'Kecepatan bicara'),
-          Semantics(
-            label:
-                'Kecepatan bicara ${settings.rate.toStringAsFixed(1)} kali',
-            child: Slider(
+          // Penggeser tanpa bungkus Semantics berlabel: penggeser
+          // mengumumkan nilainya sendiri satu kali.
+          Slider(
               value: settings.rate,
               min: 0.5,
               max: 2.0,
@@ -83,16 +82,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
               },
               onChangeEnd: (_) => _apply(),
             ),
-          ),
           Text(
             'Saat ini: ${settings.rate.toStringAsFixed(1)} kali '
             '(0,5 lambat, 1,0 normal, 2,0 cepat)',
             style: Theme.of(context).textTheme.bodyMedium,
           ),
           _sectionTitle(context, 'Nada suara'),
-          Semantics(
-            label: 'Nada suara ${settings.pitch.toStringAsFixed(1)}',
-            child: Slider(
+          Slider(
               value: settings.pitch,
               min: 0.5,
               max: 1.5,
@@ -105,17 +101,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
               },
               onChangeEnd: (_) => _apply(),
             ),
-          ),
           Text(
             'Saat ini: ${settings.pitch.toStringAsFixed(1)} '
             '(0,5 rendah, 1,0 normal, 1,5 tinggi)',
             style: Theme.of(context).textTheme.bodyMedium,
           ),
           _sectionTitle(context, 'Volume suara'),
-          Semantics(
-            label:
-                'Volume suara ${(settings.volume * 100).round()} persen',
-            child: Slider(
+          Slider(
               value: settings.volume,
               min: 0.1,
               max: 1.0,
@@ -128,7 +120,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
               },
               onChangeEnd: (_) => _apply(),
             ),
-          ),
           _sectionTitle(context, 'Bahasa suara'),
           ...ReaderSettings.languages.map(
             (String code) => RadioListTile<String>(
