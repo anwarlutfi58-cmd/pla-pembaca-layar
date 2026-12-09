@@ -35,6 +35,11 @@ class ReaderSettings {
   static const String _keyVibrationIntensity = 'vibration_intensity';
   static const String _keyPageNavType = 'page_nav_type';
   static const String _keyViewNavType = 'view_nav_type';
+  // Kunci baru: jenis navigasi MULTI-PILIH seperti CSR (set,
+  // disimpan sebagai string "0,1,2,3"). Kunci int lama dipakai
+  // hanya sekali untuk migrasi.
+  static const String _keyPageNavTypes = 'page_nav_types';
+  static const String _keyViewNavTypes = 'view_nav_types';
   static const String _keyKeepNavType = 'keep_nav_type';
   static const String _keyMultipartGestures = 'multipart_gestures';
   static const String _keyScrollAnnounce = 'scroll_announce';
@@ -191,13 +196,16 @@ class ReaderSettings {
   /// Intensitas getaran: 0 = Kecil, 1 = Sedang, 2 = Besar.
   int vibrationIntensity;
 
-  /// Jenis navigasi halaman: 0 = Default, 1 = Karakter, 2 = Kata,
-  /// 3 = Paragraf.
-  int pageNavType;
+  /// Jenis navigasi halaman yang dipakai saat membaca (MULTI-PILIH
+  /// seperti CSR — semuanya bisa dicentang sekaligus).
+  /// 0 = Default, 1 = Karakter, 2 = Kata, 3 = Paragraf,
+  /// 5 = Terjemahan (hanya bila model sudah diunduh).
+  Set<int> pageNavTypes;
 
-  /// Jenis navigasi tampilan: 0 = Default, 1 = Karakter, 2 = Kata,
-  /// 3 = Paragraf, 4 = Salin.
-  int viewNavType;
+  /// Jenis navigasi tampilan yang dipakai (multi-pilih).
+  /// 0 = Default, 1 = Karakter, 2 = Kata, 3 = Paragraf,
+  /// 4 = Salin, 5 = Terjemahan (hanya bila model sudah diunduh).
+  Set<int> viewNavTypes;
 
   /// Tetap pada jenis navigasi saat jendela berubah.
   bool keepNavTypeOnWindowChange;
@@ -353,8 +361,8 @@ class ReaderSettings {
     this.soundThemeVolume = 60,
     this.vibrationFeedback = false,
     this.vibrationIntensity = 0,
-    this.pageNavType = 0,
-    this.viewNavType = 0,
+    this.pageNavTypes = const <int>{0, 1, 2, 3},
+    this.viewNavTypes = const <int>{0, 1, 2, 3, 4},
     this.keepNavTypeOnWindowChange = false,
     this.multipartGestures = true,
     this.scrollAnnounce = true,
@@ -439,8 +447,18 @@ class ReaderSettings {
       soundThemeVolume: prefs.getInt(_keySoundThemeVolume) ?? 60,
       vibrationFeedback: prefs.getBool(_keyVibrationFeedback) ?? false,
       vibrationIntensity: prefs.getInt(_keyVibrationIntensity) ?? 0,
-      pageNavType: prefs.getInt(_keyPageNavType) ?? 0,
-      viewNavType: prefs.getInt(_keyViewNavType) ?? 0,
+      pageNavTypes: _readNavTypeSet(
+        prefs,
+        _keyPageNavTypes,
+        _keyPageNavType,
+        const <int>{0, 1, 2, 3},
+      ),
+      viewNavTypes: _readNavTypeSet(
+        prefs,
+        _keyViewNavTypes,
+        _keyViewNavType,
+        const <int>{0, 1, 2, 3, 4},
+      ),
       keepNavTypeOnWindowChange:
           prefs.getBool(_keyKeepNavType) ?? false,
       multipartGestures: prefs.getBool(_keyMultipartGestures) ?? true,
@@ -542,8 +560,10 @@ class ReaderSettings {
     await prefs.setInt(_keySoundThemeVolume, soundThemeVolume);
     await prefs.setBool(_keyVibrationFeedback, vibrationFeedback);
     await prefs.setInt(_keyVibrationIntensity, vibrationIntensity);
-    await prefs.setInt(_keyPageNavType, pageNavType);
-    await prefs.setInt(_keyViewNavType, viewNavType);
+    await prefs.setString(
+        _keyPageNavTypes, _navTypeSetString(pageNavTypes));
+    await prefs.setString(
+        _keyViewNavTypes, _navTypeSetString(viewNavTypes));
     await prefs.setBool(
         _keyKeepNavType, keepNavTypeOnWindowChange);
     await prefs.setBool(_keyMultipartGestures, multipartGestures);
@@ -632,7 +652,8 @@ class ReaderSettings {
     'Besar',
   ];
 
-  /// Jenis navigasi halaman/tampilan.
+  /// Jenis navigasi halaman/tampilan. Id 4 (Salin) hanya untuk
+  /// tampilan; id 5 (Terjemahan) ada di kedua daftar.
   static const List<String> pageNavTypeLabels = <String>[
     'Default',
     'Karakter',
@@ -647,6 +668,69 @@ class ReaderSettings {
     'Paragraf',
     'Salin',
   ];
+
+  /// Nama jenis navigasi menurut id-nya (termasuk Terjemahan).
+  static String navTypeLabel(int id) {
+    switch (id) {
+      case 0:
+        return 'Default';
+      case 1:
+        return 'Karakter';
+      case 2:
+        return 'Kata';
+      case 3:
+        return 'Paragraf';
+      case 4:
+        return 'Salin';
+      case 5:
+        return 'Terjemahan';
+      default:
+        return 'Default';
+    }
+  }
+
+  /// Daftar id jenis yang boleh dicentang untuk halaman.
+  static const List<int> pageNavTypeIds = <int>[0, 1, 2, 3, 5];
+
+  /// Daftar id jenis yang boleh dicentang untuk tampilan.
+  static const List<int> viewNavTypeIds = <int>[0, 1, 2, 3, 4, 5];
+
+  /// Ubah set jenis navigasi menjadi string "0,1,2,3" untuk
+  /// disimpan di SharedPreferences (Dart dan Kotlin).
+  static String navTypeSetString(Set<int> types) =>
+      _navTypeSetString(types);
+
+  /// Baca set jenis navigasi dari prefs. Bila kunci set baru belum
+  /// ada, migrasi dari kunci int lama: set berisi jenis lama itu
+  /// plus Default.
+  static Set<int> _readNavTypeSet(
+    SharedPreferences prefs,
+    String setKey,
+    String intKey,
+    Set<int> fallback,
+  ) {
+    final stored = prefs.getString(setKey);
+    if (stored != null) {
+      final parsed = stored
+          .split(',')
+          .map((part) => int.tryParse(part.trim()))
+          .whereType<int>()
+          .toSet();
+      if (parsed.isNotEmpty) {
+        return parsed;
+      }
+    }
+    final old = prefs.getInt(intKey);
+    if (old != null) {
+      return <int>{0, old};
+    }
+    return fallback;
+  }
+
+  static String _navTypeSetString(Set<int> types) {
+    final sorted = types.toList()..sort();
+    return sorted.join(',');
+  }
 
   /// Nama tema suara yang tersedia di aplikasi ini.
   static const List<String> soundThemes = <String>[
@@ -720,8 +804,8 @@ class ReaderSettings {
     soundThemeVolume = fresh.soundThemeVolume;
     vibrationFeedback = fresh.vibrationFeedback;
     vibrationIntensity = fresh.vibrationIntensity;
-    pageNavType = fresh.pageNavType;
-    viewNavType = fresh.viewNavType;
+    pageNavTypes = Set<int>.from(fresh.pageNavTypes);
+    viewNavTypes = Set<int>.from(fresh.viewNavTypes);
     keepNavTypeOnWindowChange = fresh.keepNavTypeOnWindowChange;
     multipartGestures = fresh.multipartGestures;
     scrollAnnounce = fresh.scrollAnnounce;

@@ -94,6 +94,33 @@ class PlaScreenReaderService : AccessibilityService() {
         const val PREFS_NAME = "pla_pembaca_layar"
         const val SERVICE_ID = "id.pla.pembacalayar/.PlaScreenReaderService"
 
+        // Id jenis navigasi (dipakai halaman dan tampilan).
+        const val NAV_DEFAULT = 0
+        const val NAV_CHARACTER = 1
+        const val NAV_WORD = 2
+        const val NAV_PARAGRAPH = 3
+        const val NAV_COPY = 4
+        const val NAV_TRANSLATE = 5
+
+        fun navTypeName(type: Int): String = when (type) {
+            NAV_CHARACTER -> "Karakter"
+            NAV_WORD -> "Kata"
+            NAV_PARAGRAPH -> "Paragraf"
+            NAV_COPY -> "Salin"
+            NAV_TRANSLATE -> "Terjemahan"
+            else -> "Default"
+        }
+
+        /** Satuan baca (granularity) untuk satu jenis navigasi. */
+        fun granularityForNavType(type: Int): Int = when (type) {
+            NAV_CHARACTER -> 0
+            NAV_PARAGRAPH -> 2
+            else -> 1
+        }
+
+        fun navTypeSetString(types: Set<Int>): String =
+            types.sorted().joinToString(",")
+
         @Volatile
         var instance: PlaScreenReaderService? = null
             private set
@@ -155,8 +182,24 @@ class PlaScreenReaderService : AccessibilityService() {
             instance?.activateFocused()
         }
 
-        fun setTtsEngineExternal(packageName: String) {
-            instance?.setTtsEngine(packageName)
+        fun setTtsEngineExternal(packageName: String, label: String? = null) {
+            instance?.setTtsEngine(packageName, label)
+        }
+
+        /** Paket mesin TTS yang benar-benar dipakai layanan saat ini. */
+        fun getActiveTtsEngineExternal(): String =
+            instance?.getActiveTtsEngine().orEmpty()
+
+        /** Simpan set jenis navigasi halaman (string "0,1,2,3"). */
+        fun setPageNavTypesExternal(types: String) {
+            val service = instance ?: return
+            service.setPageNavTypes(types)
+        }
+
+        /** Simpan set jenis navigasi tampilan (string "0,1,2,3,4"). */
+        fun setViewNavTypesExternal(types: String) {
+            val service = instance ?: return
+            service.setViewNavTypes(types)
         }
 
         fun readCurrentScreenExternal() {
@@ -217,6 +260,17 @@ class PlaScreenReaderService : AccessibilityService() {
 
     // Pengaturan TTS lanjutan (layar "Teks ke ucapan utama").
     private var ttsEngine = "" // paket mesin TTS, kosong = bawaan sistem
+    // Mesin yang BENAR-BENAR dipakai layanan (paket yang berhasil
+    // di-init), supaya layar "Teks ke ucapan utama" menampilkan
+    // mesin aktif yang sebenarnya, bukan hanya pilihan tersimpan.
+    private var activeTtsEngine = ""
+    // Nama mesin yang baru dipilih pengguna, diumumkan dengan suara
+    // ("Mesin TTS: SmartVoice.") sesudah mesin baru itu berhasil
+    // dipakai — bukti suaranya memang dari mesin yang dipilih.
+    private var pendingEngineLabel: String? = null
+    // Pesan kegagalan mesin yang diucapkan sesudah mesin bawaan
+    // berhasil dipakai (tidak bisa bicara tanpa TTS yang siap).
+    private var pendingFallbackMessage: String? = null
     private var secondaryLanguageTag = "en-US"
     private var singleTtsEngine = true
     private var duckAudio = false
@@ -249,8 +303,15 @@ class PlaScreenReaderService : AccessibilityService() {
     private var vibrator: Vibrator? = null
 
     // Pengaturan gerakan lanjutan.
-    private var pageNavType = 0 // 0 Default, 1 Karakter, 2 Kata, 3 Paragraf
-    private var viewNavType = 0 // 0 Default, 1 Karakter, 2 Kata, 3 Paragraf, 4 Salin
+    // Jenis navigasi — MULTI-PILIH seperti CSR: semua jenis yang
+    // dicentang bisa dipakai, usap atas/bawah mengganti jenisnya
+    // saat membaca. Id jenis: 0 Default, 1 Karakter, 2 Kata,
+    // 3 Paragraf, 4 Salin (hanya tampilan), 5 Terjemahan.
+    // `currentNavType` adalah jenis halaman yang sedang aktif.
+    private var pageNavTypes: MutableSet<Int> = mutableSetOf(0, 1, 2, 3)
+    private var viewNavTypes: MutableSet<Int> = mutableSetOf(0, 1, 2, 3, 4)
+    private var currentNavType = 0
+    private var translationMissingAnnounced = false
     private var keepNavTypeOnWindowChange = false
     private var multipartGestures = true
     private var scrollAnnounce = true
@@ -401,8 +462,11 @@ class PlaScreenReaderService : AccessibilityService() {
     /** Buat mesin TTS. Bila gagal, coba lagi sampai 3 kali; bila mesin
      * yang dipilih tetap tidak merespons, coba sekali dengan mesin
      * bawaan sistem supaya pengguna tidak dibiarkan tanpa suara.
-     * Pilihan mesin yang tersimpan tidak diubah — pengguna bisa
-     * memilih ulang di "Teks ke ucapan utama". */
+     * Pilihan mesin yang tersimpan DIKEMBALIKAN ke bawaan bila mesin
+     * pilihan gagal — jangan diam-diam menyimpan mesin yang rusak.
+     * Sesudah mesin baru berhasil dipakai, terapkan ulang bahasa,
+     * kecepatan, dan nada, lalu ucapkan nama mesinnya sebagai bukti
+     * suara yang keluar memang dari mesin yang dipilih. */
     private fun initTts() {
         if (instance !== this) {
             return
@@ -417,6 +481,7 @@ class PlaScreenReaderService : AccessibilityService() {
                 ttsReady = true
                 ttsInitAttempts = 0
                 ttsFallbackTried = false
+                activeTtsEngine = ttsEngine
                 applyTtsSettings()
                 tts?.setOnUtteranceProgressListener(
                     object : UtteranceProgressListener() {
@@ -430,15 +495,46 @@ class PlaScreenReaderService : AccessibilityService() {
                         }
                     },
                 )
-                announceActivationIfNeeded()
+                // Mesin pilihan tidak mendukung bahasa yang dipakai:
+                // beri tahu dengan suara dan kembali ke mesin bawaan.
+                if (ttsEngine.isNotEmpty() &&
+                    !isCurrentLanguageAvailable()
+                ) {
+                    val failedLabel = pendingEngineLabel ?: ttsEngine
+                    pendingEngineLabel = null
+                    ttsEngine = ""
+                    activeTtsEngine = ""
+                    getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                        .edit()
+                        .putString("tts_engine", "")
+                        .apply()
+                    pendingFallbackMessage =
+                        "Mesin $failedLabel tidak mendukung bahasa " +
+                            "$languageTag. Kembali ke mesin bawaan sistem."
+                    ttsFallbackTried = true
+                    ttsInitAttempts = 0
+                    initTts()
+                    return@TextToSpeech
+                }
+                announceAfterInit()
             } else {
                 ttsReady = false
                 if (ttsInitAttempts < 3) {
                     mainHandler.postDelayed({ initTts() }, 2000)
                 } else if (!ttsFallbackTried && ttsEngine.isNotEmpty()) {
+                    val failedLabel = pendingEngineLabel ?: ttsEngine
+                    pendingEngineLabel = null
                     ttsFallbackTried = true
                     ttsInitAttempts = 0
                     ttsEngine = ""
+                    activeTtsEngine = ""
+                    getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                        .edit()
+                        .putString("tts_engine", "")
+                        .apply()
+                    pendingFallbackMessage =
+                        "Mesin $failedLabel tidak bisa dipakai. " +
+                            "Kembali ke mesin bawaan sistem."
                     initTts()
                 } else {
                     playFeedbackSound("error")
@@ -447,16 +543,59 @@ class PlaScreenReaderService : AccessibilityService() {
         }, if (ttsEngine.isEmpty()) null else ttsEngine)
     }
 
+    /** Apakah bahasa baca saat ini didukung mesin TTS yang aktif. */
+    private fun isCurrentLanguageAvailable(): Boolean {
+        val engine = tts ?: return false
+        if (!ttsReady) {
+            return false
+        }
+        return try {
+            engine.isLanguageAvailable(currentLocale()) >=
+                TextToSpeech.LANG_AVAILABLE
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun currentLocale(): Locale {
+        val parts = languageTag.split("-", "_")
+        return if (parts.size >= 2) {
+            Locale(parts[0], parts[1])
+        } else {
+            Locale(parts[0])
+        }
+    }
+
+    /**
+     * Ucapan sesudah TTS siap: pesan kegagalan mesin dulu (bila ada),
+     * lalu nama mesin yang baru dipakai, lalu "PLA Pembaca Layar
+     * aktif." — diantrekan, bukan saling memotong.
+     */
+    private fun announceAfterInit() {
+        var first = true
+        pendingFallbackMessage?.let { message ->
+            pendingFallbackMessage = null
+            speak(message, interrupt = true)
+            first = false
+        }
+        pendingEngineLabel?.let { label ->
+            pendingEngineLabel = null
+            speak("Mesin TTS: $label.", interrupt = first)
+            first = false
+        }
+        announceActivationIfNeeded(interrupt = first)
+    }
+
     /** Ucapkan "PLA Pembaca Layar aktif" sekali saja, sesudah TTS
      * siap. Bila dipanggil sebelum TTS siap, tidak ada yang
      * diucapkan — pemanggil dari initTts hanya berjalan sesudah
      * TTS siap, jadi layanan tidak pernah hidup tanpa suara. */
-    private fun announceActivationIfNeeded() {
+    private fun announceActivationIfNeeded(interrupt: Boolean = true) {
         if (activationAnnounced || !ttsReady) {
             return
         }
         activationAnnounced = true
-        speak("PLA Pembaca Layar aktif.", interrupt = true)
+        speak("PLA Pembaca Layar aktif.", interrupt = interrupt)
     }
 
     /** Bunyi gamelan sekali sebagai tanda layanan hidup, dipakai
@@ -586,6 +725,38 @@ class PlaScreenReaderService : AccessibilityService() {
     // Pengaturan
     // ------------------------------------------------------------------
 
+    /**
+     * Baca satu set jenis navigasi dari prefs (disimpan sebagai
+     * string "0,1,2,3"). Bila kunci baru belum ada, migrasi dari
+     * kunci int lama: set berisi Default plus jenis lama itu.
+     */
+    private fun loadNavTypeSet(
+        prefs: SharedPreferences,
+        newKey: String,
+        oldKey: String,
+        defaultSet: Set<Int>,
+    ): MutableSet<Int> {
+        val saved = prefs.getString(newKey, null)
+        if (saved != null) {
+            val parsed = saved.split(",")
+                .mapNotNull { it.trim().toIntOrNull() }
+                .filter { it in 0..5 }
+                .toSet()
+            if (parsed.isNotEmpty()) {
+                return parsed.toMutableSet()
+            }
+        }
+        if (prefs.contains(oldKey)) {
+            val old = prefs.getInt(oldKey, 0)
+            return if (old == 0) {
+                mutableSetOf(0)
+            } else {
+                mutableSetOf(0, old)
+            }
+        }
+        return defaultSet.toMutableSet()
+    }
+
     fun loadPrefs() {
         val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         rate = prefs.getFloat("rate", 1.0f)
@@ -613,8 +784,20 @@ class PlaScreenReaderService : AccessibilityService() {
         soundThemeVolume = prefs.getInt("sound_theme_volume", 60)
         vibrationFeedback = prefs.getBoolean("vibration_feedback", false)
         vibrationIntensity = prefs.getInt("vibration_intensity", 0)
-        pageNavType = prefs.getInt("page_nav_type", 0)
-        viewNavType = prefs.getInt("view_nav_type", 0)
+        pageNavTypes = loadNavTypeSet(
+            prefs,
+            "page_nav_types",
+            "page_nav_type",
+            defaultSet = setOf(0, 1, 2, 3),
+        )
+        viewNavTypes = loadNavTypeSet(
+            prefs,
+            "view_nav_types",
+            "view_nav_type",
+            defaultSet = setOf(0, 1, 2, 3, 4),
+        )
+        // Jenis halaman yang sedang aktif: yang pertama dicentang.
+        currentNavType = pageNavTypes.sorted().firstOrNull() ?: 0
         keepNavTypeOnWindowChange =
             prefs.getBoolean("keep_nav_type", false)
         multipartGestures = prefs.getBoolean("multipart_gestures", true)
@@ -624,13 +807,7 @@ class PlaScreenReaderService : AccessibilityService() {
             prefs.getString("gesture_theme", "") ?: "",
         )
         // Jenis navigasi halaman mengatur mode baca bawaan.
-        if (pageNavType != 0) {
-            granularity = when (pageNavType) {
-                1 -> 0
-                3 -> 2
-                else -> 1
-            }
-        }
+        granularity = granularityForNavType(currentNavType)
         exploreMoreFocus = prefs.getBoolean("explore_more_focus", false)
         speedMode = prefs.getBoolean("speed_mode", false)
         loopNavigation = prefs.getBoolean("loop_navigation", true)
@@ -817,12 +994,10 @@ class PlaScreenReaderService : AccessibilityService() {
             return
         }
         if (soundTheme == "Gamelan") {
-            // Jangan mainkan suara gamelan sebelum berkasnya selesai
-            // dimuat — SoundPool diam saja bila id belum siap.
-            if (!soundsLoaded) {
-                return
-            }
-            val pool = soundPool ?: return
+            // Bila berkas gamelan belum selesai dimuat atau
+            // SoundPool tidak tersedia, JANGAN diam: pakai bip
+            // sistem supaya tetap ada tanda bunyi saat menggeser.
+            val pool = soundPool
             val id = when (kind) {
                 "next" -> soundNext
                 "prev" -> soundPrev
@@ -832,13 +1007,15 @@ class PlaScreenReaderService : AccessibilityService() {
                 "notify" -> soundNotify
                 else -> 0
             }
-            if (id == 0) {
+            if (!soundsLoaded || pool == null || id == 0) {
+                beep()
                 return
             }
             val volume = (soundThemeVolume.coerceIn(0, 100) / 100f)
             try {
                 pool.play(id, volume, volume, 1, 0, 1.0f)
             } catch (_: Exception) {
+                beep()
             }
         } else {
             beep()
@@ -923,35 +1100,69 @@ class PlaScreenReaderService : AccessibilityService() {
         toneGen = null
     }
 
-    /** Ganti mesin TTS utama. Bila layanan sedang berjalan, mesin
-     * diganti langsung lewat setEngineByPackageName; bila belum
-     * berjalan, pilihan tersimpan dan dipakai saat layanan menyala. */
-    fun setTtsEngine(packageName: String) {
+    /** Simpan set jenis navigasi halaman dari aplikasi. */
+    fun setPageNavTypes(types: String) {
+        getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString("page_nav_types", types)
+            .apply()
+        // loadPrefs mengatur ulang jenis aktif ke yang pertama
+        // dicentang dan satuan bacanya.
+        loadPrefs()
+        unitIndex = -1
+    }
+
+    /** Simpan set jenis navigasi tampilan dari aplikasi. */
+    fun setViewNavTypes(types: String) {
+        getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString("view_nav_types", types)
+            .apply()
+        loadPrefs()
+    }
+
+    /**
+     * Ganti mesin TTS yang dipakai.
+     *
+     * JANGAN memakai setEngineByPackageName: menurut dokumentasi
+     * Android cara itu sudah usang sejak API 14 dan TIDAK menjamin
+     * mesin yang diminta benar-benar dimuat — bila mesin tidak
+     * terpasang atau dimatikan, sistem diam-diam memakai mesin
+     * bawaan. Itu sebabnya pengguna memilih SmartVoice tapi suara
+     * yang keluar mesin lain. Cara yang benar: buat ulang
+     * TextToSpeech dengan paket mesin itu lewat konstruktor
+     * (initTts), lalu terapkan ulang bahasa, kecepatan, dan nada,
+     * lalu ucapkan "Mesin TTS: <nama>." dengan mesin baru itu
+     * sebagai bukti.
+     */
+    fun setTtsEngine(packageName: String, label: String? = null) {
+        if (packageName == ttsEngine && ttsReady) {
+            // Mesin sudah yang diminta; umumkan sekali supaya
+            // pengguna yakin suaranya memang dari mesin itu.
+            if (!label.isNullOrBlank()) {
+                speak("Mesin TTS: $label.", interrupt = true)
+            }
+            return
+        }
         ttsEngine = packageName
         getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putString("tts_engine", packageName)
             .apply()
-        val engine = tts
-        if (engine != null && ttsReady) {
-            try {
-                if (packageName.isEmpty()) {
-                    // Kembali ke mesin bawaan sistem.
-                    val defaultEngine = Settings.Secure.getString(
-                        contentResolver,
-                        "tts_default_synth",
-                    )
-                    if (!defaultEngine.isNullOrEmpty()) {
-                        engine.setEngineByPackageName(defaultEngine)
-                    }
-                } else {
-                    engine.setEngineByPackageName(packageName)
-                }
-            } catch (_: Exception) {
-                // Mesin tidak tersedia; tetap memakai mesin yang aktif.
-            }
+        pendingEngineLabel = label?.takeIf { it.isNotBlank() }
+            ?: packageName.takeIf { it.isNotBlank() }
+        if (tts == null) {
+            // Layanan belum membuat TTS; mesin dipakai saat initTts
+            // berikutnya (saat layanan tersambung).
+            return
         }
+        ttsInitAttempts = 0
+        ttsFallbackTried = false
+        initTts()
     }
+
+    /** Paket mesin TTS yang BENAR-BENAR dipakai layanan saat ini. */
+    fun getActiveTtsEngine(): String = activeTtsEngine
 
     /** Daftarkan atau lepas pendengar sensor kedekatan sesuai pengaturan. */
     private fun applyProximityListener() {
@@ -1196,16 +1407,13 @@ class PlaScreenReaderService : AccessibilityService() {
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {
                 rebuildNodesAsync()
                 if (!keepNavTypeOnWindowChange) {
-                    // Jenis navigasi kembali ke bawaan saat jendela
-                    // berubah (kecuali bila "Tetap pada jenis navigasi"
-                    // dihidupkan).
-                    val defaultGranularity = when (pageNavType) {
-                        1 -> 0
-                        3 -> 2
-                        else -> 1
-                    }
-                    if (granularity != defaultGranularity) {
-                        granularity = defaultGranularity
+                    // Jenis navigasi kembali ke yang pertama dicentang
+                    // saat jendela berubah (kecuali bila "Tetap pada
+                    // jenis navigasi" dihidupkan).
+                    val first = pageNavTypes.sorted().firstOrNull() ?: 0
+                    if (currentNavType != first) {
+                        currentNavType = first
+                        granularity = granularityForNavType(first)
                         unitIndex = -1
                     }
                 }
@@ -1675,9 +1883,14 @@ class PlaScreenReaderService : AccessibilityService() {
         currentText = node.text?.toString().orEmpty()
         unitIndex = -1
         // Jenis tampilan "Salin": teks elemen yang dibacakan juga
-        // disalin ke papan klip.
-        if (viewNavType == 4 && currentText.isNotBlank()) {
+        // disalin ke papan klip. Jenis tampilan "Terjemahan":
+        // bacakan terjemahan teks elemen.
+        if (viewNavTypes.contains(NAV_COPY) && currentText.isNotBlank()) {
             copyTextToClipboard(currentText)
+        }
+        if (viewNavTypes.contains(NAV_TRANSLATE) && currentText.isNotBlank()) {
+            speakNodeTranslated(currentText)
+            return
         }
         speak(text, interrupt = interrupt)
     }
@@ -1855,20 +2068,142 @@ class PlaScreenReaderService : AccessibilityService() {
         speak(spoken, interrupt = true)
     }
 
-    private fun cycleGranularity(delta: Int) {
-        val names = arrayOf("Huruf", "Kata", "Baris")
-        granularity = (granularity + delta).mod(3)
+    /**
+     * Ganti jenis navigasi ke yang BERIKUTNYA/SEBELUMNYA — hanya
+     * di antara jenis yang DICENTANG di "Pengaturan Gestur Default"
+     * (multi-pilih seperti CSR). Dipanggil usap atas/bawah saat
+     * membaca, TANPA membuka aplikasi. Mengumumkan jenis baru
+     * dengan suara ("Mode baca: Kata.").
+     */
+    private fun cycleNavType(delta: Int) {
+        val ordered = pageNavTypes.sorted()
+        if (ordered.isEmpty()) {
+            return
+        }
+        val currentIndex = ordered.indexOf(currentNavType)
+        val nextIndex = if (currentIndex < 0) {
+            if (delta > 0) 0 else ordered.size - 1
+        } else {
+            (currentIndex + delta).mod(ordered.size)
+        }
+        currentNavType = ordered[nextIndex]
+        granularity = granularityForNavType(currentNavType)
         unitIndex = -1
         getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putInt("granularity", granularity)
-            // Ganti mode manual mengalahkan jenis halaman yang dipilih:
-            // jenis halaman kembali ke Default supaya mode yang baru
-            // dipilih tidak langsung dikembalikan.
-            .putInt("page_nav_type", 0)
             .apply()
-        pageNavType = 0
-        speak("Mode baca: ${names[granularity]}.", interrupt = true)
+        playFeedbackSound(if (delta > 0) "next" else "prev")
+        vibrateForEvent("move")
+        speak(
+            "Mode baca: ${navTypeName(currentNavType)}.",
+            interrupt = true,
+        )
+    }
+
+    /**
+     * Pindah maju/mundur menurut jenis navigasi yang sedang aktif
+     * (dipanggil usap kiri/kanan saat membaca):
+     * - Default: pindah antar elemen.
+     * - Karakter/Kata/Paragraf: pindah huruf/kata/baris di dalam
+     *   teks elemen yang difokus.
+     * - Terjemahan: pindah antar elemen, bacakan terjemahannya.
+     */
+    private fun moveByCurrentNavType(delta: Int) {
+        when (currentNavType) {
+            NAV_CHARACTER, NAV_WORD, NAV_PARAGRAPH -> {
+                granularity = granularityForNavType(currentNavType)
+                moveByUnit(delta)
+            }
+            NAV_TRANSLATE -> moveFocusTranslated(delta)
+            else -> moveFocus(delta)
+        }
+    }
+
+    /** Pindah elemen lalu bacakan terjemahan teks elemen itu. */
+    private fun moveFocusTranslated(delta: Int) {
+        val all = synchronized(nodeLock) { nodeList.toList() }
+        if (all.isEmpty()) {
+            playFeedbackSound("error")
+            vibrateForEvent("error")
+            speak("Tidak ada elemen di layar ini.", interrupt = true)
+            return
+        }
+        // Pakai pindah fokus tanpa suara — ucapannya diganti
+        // terjemahan di bawah.
+        moveFocusSilent(delta)
+        val node = synchronized(nodeLock) {
+            nodeList.getOrNull(focusIndex)
+        } ?: return
+        val text = nodeText(node) ?: return
+        currentText = node.text?.toString().orEmpty()
+        unitIndex = -1
+        speakNodeTranslated(text)
+    }
+
+    /** Pindah fokus tanpa suara (dipakai mode Terjemahan). */
+    private fun moveFocusSilent(delta: Int) {
+        val all = synchronized(nodeLock) { nodeList.toList() }
+        if (all.isEmpty()) {
+            return
+        }
+        val nodes = if (listItemNavigation) {
+            val listed = all.filter { isListItemNode(it) }
+            if (listed.isEmpty()) all else listed
+        } else {
+            all
+        }
+        var next = if (focusIndex < 0) {
+            if (delta > 0) 0 else nodes.size - 1
+        } else {
+            focusIndex + delta
+        }
+        if (next < 0 || next >= nodes.size) {
+            if (loopNavigation) {
+                next = if (next < 0) nodes.size - 1 else 0
+            } else {
+                next = next.coerceIn(0, nodes.size - 1)
+            }
+        }
+        focusIndex = next
+        val node = nodes[next]
+        try {
+            node.performAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS)
+        } catch (_: Exception) {
+        }
+        playFeedbackSound(if (delta > 0) "next" else "prev")
+        vibrateForEvent("move")
+    }
+
+    /**
+     * Bacakan terjemahan teks satu elemen (mode Terjemahan dan
+     * jenis tampilan Terjemahan). Hanya memakai model yang SUDAH
+     * diunduh — tidak mengunduh diam-diam saat membaca. Bila model
+     * belum diunduh, bacakan teks aslinya dan beri tahu sekali saja.
+     */
+    private fun speakNodeTranslated(text: String) {
+        val from = languageTag.split("-", "_").firstOrNull().orEmpty()
+        val to = secondaryLanguageTag.split("-", "_").firstOrNull()
+            .orEmpty()
+        if (from.isBlank() || to.isBlank() || from == to) {
+            speak(text, interrupt = true)
+            return
+        }
+        PlaTranslator.translateIfReady(this, text, from, to) { translated ->
+            if (translated.isNullOrBlank()) {
+                if (!translationMissingAnnounced) {
+                    translationMissingAnnounced = true
+                    speak(
+                        "Model terjemahan belum diunduh. Buka Unduh " +
+                            "fitur tambahan untuk mengunduhnya.",
+                        interrupt = true,
+                    )
+                }
+                speak(text, interrupt = true)
+            } else {
+                speak(translated, interrupt = true)
+            }
+        }
     }
 
     // ------------------------------------------------------------------
@@ -2033,6 +2368,7 @@ class PlaScreenReaderService : AccessibilityService() {
                     }
                 }
                 "Baca huruf per huruf" -> {
+                    currentNavType = NAV_CHARACTER
                     granularity = 0
                     unitIndex = -1
                     getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -2054,6 +2390,7 @@ class PlaScreenReaderService : AccessibilityService() {
             }
             MenuKind.CLIPBOARD -> when (choice) {
                 "Salin teks elemen" -> copyFocusedText()
+                "Tempel" -> pasteClipboardText()
                 "Baca teks elemen" -> {
                     val node = synchronized(nodeLock) {
                         nodeList.getOrNull(focusIndex)
@@ -2209,6 +2546,19 @@ class PlaScreenReaderService : AccessibilityService() {
      * Pemetaan gerakan bawaan, sama dengan pemetaan bawaan di editor
      * tema gerakan di aplikasi (lib/models/gesture_theme.dart).
      */
+    /**
+     * Skema gerakan BAWAN ala CSR (Jieshuo), dari Bab 3 panduan
+     * pengguna Commentary Screen Reader (Groups.io):
+     * - Usap atas/bawah = jenis navigasi sebelumnya/berikutnya.
+     * - Usap kanan/kiri = item berikutnya/sebelumnya (menurut
+     *   jenis navigasi yang sedang aktif).
+     * - Usap dua arah (kanan-lalu-kiri / kiri-lalu-kanan) = gulir.
+     * - Usap bentuk L = menu: bawah-lalu-kanan = menu utama,
+     *   atas-lalu-kanan = menu aksi, kanan-lalu-bawah = notifikasi,
+     *   kiri-lalu-bawah = baca obrolan, bawah-lalu-kiri = menu
+     *   papan klip, atas-lalu-kiri = dikte suara.
+     * "Balik gerakan" menukar sumbu atas-bawah dengan kiri-kanan.
+     */
     private val defaultGestureTheme = mapOf(
         "swipe_up" to "nav_prev",
         "swipe_down" to "nav_next",
@@ -2225,24 +2575,43 @@ class PlaScreenReaderService : AccessibilityService() {
         "swipe_right_down" to "notifications",
         "swipe_up_left" to "extra_menu",
         "swipe_up_right" to "action_menu",
-        "swipe_down_left" to "voice_assistant",
+        "swipe_down_left" to "clipboard_menu",
         "swipe_down_right" to "main_menu",
     )
 
     /** Jalankan satu fungsi gerakan dari tema kustom atau bawaan. */
     private fun runGestureFunction(function: String): Boolean {
         when (function) {
+            // Skema CSR bawaan: atas/bawah = ganti jenis navigasi,
+            // kiri/kanan = pindah menurut jenis itu. "Balik gerakan"
+            // menukar kedua sumbu itu.
             "nav_prev" -> {
-                if (invertGestures) cycleGranularity(-1) else moveFocus(-1)
+                if (invertGestures) {
+                    moveByCurrentNavType(-1)
+                } else {
+                    cycleNavType(-1)
+                }
             }
             "nav_next" -> {
-                if (invertGestures) cycleGranularity(1) else moveFocus(1)
+                if (invertGestures) {
+                    moveByCurrentNavType(1)
+                } else {
+                    cycleNavType(1)
+                }
             }
             "item_prev" -> {
-                if (invertGestures) moveFocus(-1) else moveByUnit(-1)
+                if (invertGestures) {
+                    cycleNavType(-1)
+                } else {
+                    moveByCurrentNavType(-1)
+                }
             }
             "item_next" -> {
-                if (invertGestures) moveFocus(1) else moveByUnit(1)
+                if (invertGestures) {
+                    cycleNavType(1)
+                } else {
+                    moveByCurrentNavType(1)
+                }
             }
             "scroll_down" -> scrollScreen(forward = true)
             "scroll_up" -> scrollScreen(forward = false)
@@ -2308,11 +2677,52 @@ class PlaScreenReaderService : AccessibilityService() {
             MenuKind.CLIPBOARD,
             listOf(
                 "Salin teks elemen",
+                "Tempel",
                 "Baca teks elemen",
                 "Tutup menu",
             ),
             "Menu papan klip",
         )
+    }
+
+    /** Tempel isi papan klip ke kolom teks yang sedang difokus. */
+    private fun pasteClipboardText() {
+        val clipboard =
+            getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        val text = try {
+            clipboard.primaryClip?.getItemAt(0)?.coerceToText(this)
+                ?.toString().orEmpty()
+        } catch (_: Exception) {
+            ""
+        }
+        if (text.isBlank()) {
+            speak("Papan klip kosong.", interrupt = true)
+            return
+        }
+        val node = synchronized(nodeLock) {
+            nodeList.getOrNull(focusIndex)
+        }
+        if (node == null || !node.isEditable) {
+            speak(
+                "Tidak ada kolom teks yang difokus untuk ditempel.",
+                interrupt = true,
+            )
+            return
+        }
+        val pasted = try {
+            node.performAction(AccessibilityNodeInfo.ACTION_PASTE)
+        } catch (_: Exception) {
+            false
+        }
+        if (pasted) {
+            playFeedbackSound("select")
+            speak("Ditempel.", interrupt = true)
+        } else {
+            speak(
+                "Tidak bisa menempel di kolom ini.",
+                interrupt = true,
+            )
+        }
     }
 
     /** Hidupkan/matikan baca pesan obrolan otomatis. */

@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+import 'package:pla_pembaca_layar/models/reader_settings.dart';
 
 /// Jembatan Dart ke layanan native.
 ///
@@ -169,10 +170,13 @@ class ReaderChannel {
   }
 
   /// Pilih mesin TTS utama berdasarkan nama paketnya. Paket kosong
-  /// berarti kembali ke mesin bawaan sistem.
-  static Future<void> setTtsEngine(String packageName) async {
+  /// berarti kembali ke mesin bawaan sistem. [label] nama mesin
+  /// yang diumumkan dengan suara sesudah mesin baru itu dipakai,
+  /// sebagai bukti suaranya memang dari mesin yang dipilih.
+  static Future<void> setTtsEngine(String packageName,
+      {String? label}) async {
     await _channel.invokeMethod<void>('setTtsEngine',
-        <String, dynamic>{'package': packageName});
+        <String, dynamic>{'package': packageName, 'label': label});
   }
 
   /// Uji apakah satu mesin TTS merespons (dibuat sementara lalu
@@ -289,9 +293,32 @@ class ReaderChannel {
         <String, dynamic>{'type': type});
   }
 
+  /// Kirim set jenis navigasi halaman (string "0,1,2,3") ke layanan.
+  static Future<void> setPageNavTypes(Set<int> types) async {
+    await _channel.invokeMethod<void>('setPageNavTypes',
+        <String, dynamic>{'types': ReaderSettings.navTypeSetString(types)});
+  }
+
   static Future<void> setViewNavType(int type) async {
     await _channel.invokeMethod<void>('setViewNavType',
         <String, dynamic>{'type': type});
+  }
+
+  /// Kirim set jenis navigasi tampilan (string "0,1,2,3,4") ke layanan.
+  static Future<void> setViewNavTypes(Set<int> types) async {
+    await _channel.invokeMethod<void>('setViewNavTypes',
+        <String, dynamic>{'types': ReaderSettings.navTypeSetString(types)});
+  }
+
+  /// Paket mesin TTS yang BENAR-BENAR dipakai layanan saat ini.
+  static Future<String> getActiveTtsEngine() async {
+    try {
+      final String? value =
+          await _channel.invokeMethod<String>('getActiveTtsEngine');
+      return value ?? '';
+    } on PlatformException {
+      return '';
+    }
   }
 
   static Future<void> setKeepNavType(bool enabled) async {

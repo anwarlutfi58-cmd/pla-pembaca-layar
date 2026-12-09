@@ -44,15 +44,15 @@ Cara-cara di atas tidak menjamin Play Protect tidak akan bertanya lagi; Play Pro
 | Gerakan | Fungsi |
 |---|---|
 | Sentuh layar (jelajahi dengan sentuhan) | Membacakan elemen di bawah jari |
-| Geser bawah | Elemen berikut |
-| Geser atas | Elemen sebelumnya |
-| Geser kiri / kanan (dalam teks) | Pindah satu huruf, kata, atau baris |
-| Geser kiri / kanan (di luar teks) | Lompat 10 elemen |
+| Geser bawah | Jenis navigasi berikutnya (misalnya Default → Karakter → Kata → Paragraf, hanya yang dicentang) |
+| Geser atas | Jenis navigasi sebelumnya |
+| Geser kanan | Item berikutnya (menurut jenis navigasi yang aktif) |
+| Geser kiri | Item sebelumnya |
 | Ketuk dua kali | Mengaktifkan elemen yang difokus |
 | Geser bawah lalu kanan | Menu global |
 | Geser atas lalu kanan | Menu aksi elemen |
 | Geser atas lalu kiri | Menu tambahan |
-| Geser bawah lalu kiri | Asisten suara (belum tersedia) |
+| Geser bawah lalu kiri | Menu papan klip (salin teks elemen, tempel) |
 | Geser kiri lalu kanan | Gulir ke bawah |
 | Geser kanan lalu kiri | Gulir ke atas |
 | Geser atas lalu bawah | Bersihkan (hentikan ucapan, tutup menu, kembalikan fokus) |
@@ -69,9 +69,9 @@ Cara-cara di atas tidak menjamin Play Protect tidak akan bertanya lagi; Play Pro
 
 **Menu aksi** (geser atas lalu kanan, pada elemen yang difokus): Aktifkan, Salin teks elemen, Baca teks elemen, Baca huruf per huruf.
 
-**Menu papan klip** (gerakan "Menu papan klip" dari tema gerakan): Salin teks elemen, Baca teks elemen.
+**Menu papan klip** (geser bawah lalu kiri): Salin teks elemen, Tempel, Baca teks elemen.
 
-**Mode baca:** huruf, kata, atau baris. Dalam skema gerakan yang dibalik, geser atas/bawah mengganti mode baca; dalam skema CSR bawaan, mode baca diganti lewat menu aksi atau Pengaturan. Saklar **Balik gerakan** di Pengaturan menukar ke gaya TalkBack (geser kanan/kiri = berikut/sebelumnya).
+**Jenis navigasi (multi-pilih seperti CSR):** di "Pengaturan Gestur Default", "Jenis halaman yang digunakan" dan "Jenis tampilan yang digunakan" adalah daftar yang semuanya bisa dicentang sekaligus: Default, Karakter, Kata, Paragraf (dan Terjemahan bila model terjemahan sudah diunduh; OCR tetap "segera hadir"). Usap atas/bawah **saat membaca** langsung berganti ke jenis berikutnya/sebelumnya dari yang dicentang saja, tanpa membuka aplikasi, dan layanan mengumumkan jenis barunya ("Mode baca: Kata."). Saklar **Balik gerakan** menukar sumbu: atas/bawah jadi pindah item, kiri/kanan jadi ganti jenis.
 
 ## Beranda dan Pengaturan
 
@@ -80,7 +80,7 @@ Beranda aplikasi adalah daftar menu rapi seperti Beranda Jieshuo — **tanpa tom
 Pengaturan umum, Pengaturan teks ke ucapan, Pengaturan umpan balik, Pengaturan tindakan, Pengaturan pengucapan konten, Pengaturan pemberitahuan, Pengaturan lanjutan, Ekstensi, Plugin dan peralatan, Unduh fitur tambahan, Pengaturan lainnya, Pengaturan aksesibilitas, Pusat pengguna, Bantuan dan umpan balik. Di atas daftar hanya ada satu kartu status layanan yang singkat.
 
 - **Pengaturan umum:** kecepatan dan volume TTS, baca petunjuk, baca daftar item, baca notifikasi, skema gerakan.
-- **Pengaturan teks ke ucapan:** mesin TTS utama (dipilih dari mesin yang terpasang di HP), mesin TTS sekunder, kecepatan, volume, nada, pengecilan audio, volume aksesibilitas, sensor kedekatan, sentuh layar untuk menghentikan ucapan, mode baca emoji, label buatan.
+- **Pengaturan teks ke ucapan:** mesin TTS utama (dipilih dari mesin yang terpasang di HP), mesin TTS sekunder, kecepatan, volume, nada, pengecilan audio, volume aksesibilitas, sensor kedekatan, sentuh layar untuk menghentikan ucapan, mode baca emoji, label buatan. Layar "Teks ke ucapan utama" menampilkan **"Mesin aktif saat ini"** yang dibaca dari mesin yang benar-benar dipakai layanan.
 - **Pengaturan umpan balik:** umpan balik suara, volume tema suara, tema suara **Gamelan** (nada gong dan bonang pendek buatan aplikasi, 1–2 detik) atau **Standar** (bip sistem), kelola tema suara, umpan balik getaran, intensitas getaran (Kecil/Sedang/Besar), dan pola getaran per kejadian — Halus, Pendek, Panjang, Ganda, Panjang-Halus.
 - **Pengaturan tindakan:** Gestur Default (jenis navigasi halaman/tampilan, tetap pada jenis navigasi, gerakan alternatif, multipart), editor tema gerakan **kustom** (ubah fungsi tiap gerakan, SIMPAN dan BAGIKAN sebagai teks), deskripsi gerakan, pengguliran, tindakan ketuk (ketuk sekali, angkat jari, sentuhan langsung, menu saat ditekan lama), dan tombol pintasan (volume, panah, headset).
 - **Pengaturan pengucapan konten:** petunjuk, daftar, pengucapan label (jenis elemen, tebak label dari ID, indeks, petunjuk kotak edit, status dulu — semuanya benar-benar memengaruhi cara layanan membacakan), konten yang berubah, baca otomatis, kondisi layar, panggilan, kamus, penyaringan konten, konten fokus, dan **Terjemahan**.
@@ -128,6 +128,7 @@ Jujur: siklus hidup `AccessibilityService` dimiliki sistem Android. `START_STICK
 - **Daftar elemen dihitung di benang latar** (`HandlerThread`), bukan di benang utama, dan dibatasi (kedalaman paling banyak 20, paling banyak 500 elemen; bila "Jelajahi lebih banyak fokus" dihidupkan: kedalaman 30, paling banyak 1000 elemen) supaya layar yang sangat besar tidak membuat lambat.
 - **Daftar elemen hanya dibangun ulang saat isi jendela berubah**, dengan jeda paling cepat 250 ms (100 ms bila "Mode kecepatan" dihidupkan).
 - **Satu mesin TTS dipakai bersama** untuk semua ucapan; tidak ada mesin baru setiap kali membacakan.
+- **Mesin TTS yang dipilih benar-benar dipakai.** Mengganti mesin membuat ulang TextToSpeech dengan paket mesin itu (konstruktor), bukan `setEngineByPackageName` — cara lama itu sudah usang sejak API 14 dan menurut dokumentasi Android tidak menjamin mesin yang diminta benar-benar dimuat, sehingga suara bisa keluar dari mesin lain. Sesudah ganti mesin, bahasa, kecepatan, dan nada diterapkan ulang, lalu layanan mengucapkan "Mesin TTS: <nama>." dengan mesin baru itu sebagai bukti. Bila mesin pilihan tidak merespons atau tidak mendukung bahasa yang dipakai, layanan memberi tahu dengan suara dan kembali ke mesin bawaan sistem — tidak diam memakai mesin lama. Bila suara gamelan geser belum selesai dimuat, dipakai bip sistem supaya tetap ada tanda bunyi.
 - **Tidak ada kerja berat di latar belakang** selain yang diperlukan untuk membaca layar.
 
 ## PLA Pembaca Layar vs TalkBack (jujur)

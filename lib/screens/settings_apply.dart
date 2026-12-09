@@ -39,8 +39,8 @@ Future<void> applySettings(ReaderSettings settings) async {
     await ReaderChannel.setVibrationIntensity(
       settings.vibrationIntensity,
     );
-    await ReaderChannel.setPageNavType(settings.pageNavType);
-    await ReaderChannel.setViewNavType(settings.viewNavType);
+    await ReaderChannel.setPageNavTypes(settings.pageNavTypes);
+    await ReaderChannel.setViewNavTypes(settings.viewNavTypes);
     await ReaderChannel.setKeepNavType(
       settings.keepNavTypeOnWindowChange,
     );

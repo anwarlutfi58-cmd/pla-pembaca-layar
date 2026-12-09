@@ -145,6 +145,53 @@ object PlaTranslator {
     }
 
     /**
+     * Terjemahkan teks HANYA bila model sumber dan tujuan sudah
+     * diunduh — dipakai mode Terjemahan saat membaca, supaya tidak
+     * mengunduh diam-diam di tengah membaca. Memanggil [onDone]
+     * dengan hasil terjemahan, atau null bila model belum diunduh
+     * atau terjemahan gagal.
+     */
+    fun translateIfReady(
+        context: Context,
+        text: String,
+        from: String,
+        to: String,
+        onDone: (String?) -> Unit,
+    ) {
+        if (text.isBlank()) {
+            onDone(null)
+            return
+        }
+        try {
+            val manager = RemoteModelManager.getInstance()
+            manager.getDownloadedModels(TranslateRemoteModel::class.java)
+                .addOnSuccessListener { models ->
+                    val downloaded = models.map { it.language }.toSet()
+                    if (!downloaded.contains(from) ||
+                        !downloaded.contains(to)
+                    ) {
+                        onDone(null)
+                        return@addOnSuccessListener
+                    }
+                    val translator = Translation.getClient(
+                        TranslatorOptions.Builder()
+                            .setSourceLanguage(from)
+                            .setTargetLanguage(to)
+                            .build(),
+                    )
+                    translator.translate(text)
+                        .addOnSuccessListener { translated ->
+                            onDone(translated)
+                        }
+                        .addOnFailureListener { onDone(null) }
+                }
+                .addOnFailureListener { onDone(null) }
+        } catch (_: Exception) {
+            onDone(null)
+        }
+    }
+
+    /**
      * Terjemahkan teks. Bila model belum diunduh, model diunduh dulu
      * (butuh internet sekali), sesudah itu terjemahan jalan offline.
      */

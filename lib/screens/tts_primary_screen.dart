@@ -26,6 +26,9 @@ class _TtsPrimaryScreenState extends State<TtsPrimaryScreen> {
   ReaderSettings get settings => widget.settings;
   List<Map<String, String>> _engines = <Map<String, String>>[];
   bool _enginesLoaded = false;
+  // Paket mesin yang BENAR-BENAR dipakai layanan saat ini (bukan
+  // hanya yang tersimpan di pengaturan).
+  String _activeEnginePackage = '';
 
   @override
   void initState() {
@@ -40,15 +43,22 @@ class _TtsPrimaryScreenState extends State<TtsPrimaryScreen> {
       });
     }
     List<Map<String, String>> engines = <Map<String, String>>[];
+    String activeEngine = '';
     try {
       engines = await ReaderChannel.getTtsEngines();
     } on PlatformException {
       engines = <Map<String, String>>[];
     }
+    try {
+      activeEngine = await ReaderChannel.getActiveTtsEngine();
+    } on PlatformException {
+      activeEngine = '';
+    }
     if (mounted) {
       setState(() {
         _engines = engines;
         _enginesLoaded = true;
+        _activeEnginePackage = activeEngine;
       });
       if (showMessage) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -73,6 +83,21 @@ class _TtsPrimaryScreenState extends State<TtsPrimaryScreen> {
       }
     }
     return settings.ttsEngine;
+  }
+
+  /// Nama mesin yang BENAR-BENAR dipakai layanan saat ini. Bila
+  /// layanan belum berjalan atau belum memakai mesin pilihan,
+  /// tampilkan "Belum diketahui" supaya tidak mengklaim palsu.
+  String get _activeEngineLabel {
+    if (_activeEnginePackage.isEmpty) {
+      return 'Mesin bawaan sistem';
+    }
+    for (final Map<String, String> engine in _engines) {
+      if (engine['package'] == _activeEnginePackage) {
+        return engine['label'] ?? _activeEnginePackage;
+      }
+    }
+    return _activeEnginePackage;
   }
 
   Future<void> _save() async {
@@ -206,11 +231,18 @@ class _TtsPrimaryScreenState extends State<TtsPrimaryScreen> {
       settings.ttsEngine = picked;
       await settings.save();
       try {
-        await ReaderChannel.setTtsEngine(picked);
+        final String label = _engines
+                .firstWhere(
+                  (Map<String, String> e) => e['package'] == picked,
+                  orElse: () => <String, String>{'label': picked},
+                )['label'] ??
+            picked;
+        await ReaderChannel.setTtsEngine(picked, label: label);
       } on PlatformException {
         // Layanan belum berjalan; pilihan tersimpan dan dipakai nanti.
       }
       await widget.onSettingsChanged();
+      await _loadEngines();
       if (mounted) {
         setState(() {});
       }
@@ -227,6 +259,12 @@ class _TtsPrimaryScreenState extends State<TtsPrimaryScreen> {
           value: _engineLabel,
           selected: true,
           onTap: _pickEngine,
+        ),
+        JieshuoRow(
+          title: 'Mesin aktif saat ini',
+          value: _activeEngineLabel,
+          subtitle: 'Mesin yang benar-benar dipakai layanan, '
+              'bukan hanya pilihan yang tersimpan.',
         ),
         JieshuoRow(
           title: 'Muat ulang daftar mesin',

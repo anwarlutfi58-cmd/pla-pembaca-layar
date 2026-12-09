@@ -7,8 +7,94 @@ import 'package:pla_pembaca_layar/screens/settings_apply.dart';
 import 'package:pla_pembaca_layar/services/reader_channel.dart';
 import 'package:pla_pembaca_layar/widgets/jieshuo_list.dart';
 
-/// Dialog pemilih satu nilai dari daftar (untuk jenis navigasi,
-/// penundaan, dan aksi tombol).
+/// Dialog pemilih BANYAK nilai sekaligus (daftar multi-pilih seperti
+/// CSR untuk "Jenis halaman yang digunakan" dan "Jenis tampilan yang
+/// digunakan"). Mengembalikan set jenis yang dicentang, atau null
+/// bila dibatalkan. Jenis "Terjemahan" hanya bisa dicentang bila
+/// modelnya sudah diunduh; OCR selalu "segera hadir" dan tidak bisa
+/// dicentang.
+Future<Set<int>?> _showMultiChoiceDialog(
+  BuildContext context, {
+  required String title,
+  required List<int> ids,
+  required Set<int> current,
+  required bool Function(int id) isEnabled,
+  required String Function(int id) unavailableReason,
+}) async {
+  final Set<int> temp = Set<int>.from(current);
+  return showDialog<Set<int>>(
+    context: context,
+    builder: (BuildContext dialogContext) {
+      return StatefulBuilder(
+        builder: (BuildContext context, StateSetter setState) {
+          return AlertDialog(
+            title: Text(title),
+            content: SizedBox(
+              width: double.maxFinite,
+              child: ListView.builder(
+                shrinkWrap: true,
+                itemCount: ids.length,
+                itemBuilder: (BuildContext context, int index) {
+                  final int id = ids[index];
+                  final bool enabled = isEnabled(id);
+                  final bool checked = temp.contains(id);
+                  return Semantics(
+                    button: true,
+                    checked: checked,
+                    enabled: enabled,
+                    label: ReaderSettings.navTypeLabel(id) +
+                        (enabled
+                            ? ''
+                            : '. ${unavailableReason(id)}'),
+                    child: ListTile(
+                      title: Text(ReaderSettings.navTypeLabel(id)),
+                      subtitle: enabled
+                          ? null
+                          : Text(unavailableReason(id)),
+                      leading: Icon(
+                        checked
+                            ? Icons.check_box
+                            : Icons.check_box_outline_blank,
+                        color: enabled
+                            ? Theme.of(context).colorScheme.primary
+                            : Theme.of(context).disabledColor,
+                      ),
+                      onTap: enabled
+                          ? () {
+                              setState(() {
+                                if (checked) {
+                                  temp.remove(id);
+                                } else {
+                                  temp.add(id);
+                                }
+                              });
+                            }
+                          : null,
+                    ),
+                  );
+                },
+              ),
+            ),
+            actions: <Widget>[
+              TextButton(
+                onPressed: () =>
+                    Navigator.of(dialogContext).pop<Set<int>>(null),
+                child: const Text('Batal'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.of(dialogContext)
+                    .pop<Set<int>>(temp),
+                child: const Text('Simpan'),
+              ),
+            ],
+          );
+        },
+      );
+    },
+  );
+}
+/// Dialog pemilih satu nilai dari daftar (untuk penundaan dan aksi
+/// tombol).
 Future<int?> _showChoiceDialog(
   BuildContext context, {
   required String title,
@@ -107,29 +193,60 @@ class _DefaultGesturesScreenState extends State<DefaultGesturesScreen> {
     );
   }
 
+  /// Buka dialog multi-pilih jenis navigasi (seperti CSR: semua
+  /// jenis bisa dicentang sekaligus). Jenis "Terjemahan" hanya bisa
+  /// dicentang bila model bahasa utama dan kedua sudah diunduh.
   Future<void> _pickNavType({required bool isPage}) async {
-    final List<String> labels = isPage
-        ? ReaderSettings.pageNavTypeLabels
-        : ReaderSettings.viewNavTypeLabels;
-    final int current =
-        isPage ? settings.pageNavType : settings.viewNavType;
-    final int? next = await _showChoiceDialog(
+    final List<int> ids = isPage
+        ? ReaderSettings.pageNavTypeIds
+        : ReaderSettings.viewNavTypeIds;
+    final Set<int> current =
+        isPage ? settings.pageNavTypes : settings.viewNavTypes;
+    // Jenis Terjemahan butuh model bahasa utama dan kedua.
+    final String fromCode = settings.language.split('-').first;
+    final String toCode = settings.secondaryLanguage.split('-').first;
+    bool translateReady = false;
+    try {
+      final Map<String, String> status =
+          await ReaderChannel.getTranslationModelStatus(
+        <String>[fromCode, toCode],
+      );
+      translateReady = status[fromCode] == 'downloaded' &&
+          status[toCode] == 'downloaded';
+    } on PlatformException {
+      translateReady = false;
+    }
+    final Set<int>? next = await _showMultiChoiceDialog(
       context,
       title: isPage
           ? 'Jenis halaman yang digunakan'
           : 'Jenis tampilan yang digunakan',
-      options: labels,
+      ids: ids,
       current: current,
+      isEnabled: (int id) => id != 5 || translateReady,
+      unavailableReason: (int id) => id == 5
+          ? 'Model terjemahan belum diunduh. Buka Terjemahan '
+              'untuk mengunduh model.'
+          : '',
     );
     if (next == null) {
       return;
     }
+    // Set tidak boleh kosong: bila pengguna menghapus semua centang,
+    // kembali ke Default saja.
+    final Set<int> fixed = next.isEmpty ? <int>{0} : next;
     if (isPage) {
-      settings.pageNavType = next;
+      settings.pageNavTypes = fixed;
     } else {
-      settings.viewNavType = next;
+      settings.viewNavTypes = fixed;
     }
     await _save();
+  }
+
+  /// Ringkasan jenis yang dicentang, misalnya "Default, Kata".
+  String _navTypesLabel(Set<int> types) {
+    final List<int> sorted = types.toList()..sort();
+    return sorted.map(ReaderSettings.navTypeLabel).join(', ');
   }
 
   @override
@@ -153,14 +270,16 @@ class _DefaultGesturesScreenState extends State<DefaultGesturesScreen> {
         ),
         JieshuoRow(
           title: 'Jenis halaman yang digunakan',
-          value: ReaderSettings.pageNavTypeLabels[settings.pageNavType],
-          subtitle: 'Jenis navigasi saat menggeser atas/bawah di halaman.',
+          value: _navTypesLabel(settings.pageNavTypes),
+          subtitle: 'Centang semua yang dipakai; usap atas/bawah '
+              'berganti jenis saat membaca.',
           onTap: () => _pickNavType(isPage: true),
         ),
         JieshuoRow(
           title: 'Jenis tampilan yang digunakan',
-          value: ReaderSettings.viewNavTypeLabels[settings.viewNavType],
-          subtitle: 'Jenis navigasi saat menggeser kiri/kanan di tampilan.',
+          value: _navTypesLabel(settings.viewNavTypes),
+          subtitle: 'Centang semua yang dipakai; usap atas/bawah '
+              'berganti jenis saat membaca.',
           onTap: () => _pickNavType(isPage: false),
         ),
         JieshuoRow(

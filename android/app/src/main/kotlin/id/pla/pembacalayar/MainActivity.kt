@@ -170,8 +170,14 @@ class MainActivity : FlutterActivity() {
                 }
                 "setTtsEngine" -> {
                     val value = call.argument<String>("package") ?: ""
-                    PlaScreenReaderService.setTtsEngineExternal(value)
+                    val label = call.argument<String>("label")
+                    PlaScreenReaderService.setTtsEngineExternal(value, label)
                     result.success(null)
+                }
+                "getActiveTtsEngine" -> {
+                    result.success(
+                        PlaScreenReaderService.getActiveTtsEngineExternal(),
+                    )
                 }
                 "testTtsEngine" -> {
                     val value = call.argument<String>("package") ?: ""
@@ -265,9 +271,21 @@ class MainActivity : FlutterActivity() {
                     saveInt("page_nav_type", value)
                     result.success(null)
                 }
+                "setPageNavTypes" -> {
+                    val value = call.argument<String>("types") ?: "0,1,2,3"
+                    saveString("page_nav_types", value)
+                    PlaScreenReaderService.setPageNavTypesExternal(value)
+                    result.success(null)
+                }
                 "setViewNavType" -> {
                     val value = call.argument<Int>("type") ?: 0
                     saveInt("view_nav_type", value)
+                    result.success(null)
+                }
+                "setViewNavTypes" -> {
+                    val value = call.argument<String>("types") ?: "0,1,2,3,4"
+                    saveString("view_nav_types", value)
+                    PlaScreenReaderService.setViewNavTypesExternal(value)
                     result.success(null)
                 }
                 "setKeepNavType" -> {
