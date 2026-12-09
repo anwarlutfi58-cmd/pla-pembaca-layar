@@ -9,6 +9,7 @@ dependencies {
     // model bahasa diunduh per bahasa saat pengguna memilihnya, lalu
     // terjemahan jalan offline tanpa internet dan tanpa server cloud.
     implementation("com.google.mlkit:translate:17.0.3")
+    testImplementation("junit:junit:4.13.2")
 }
 
 android {
@@ -57,12 +58,10 @@ android {
 
     buildTypes {
         release {
-            signingConfig =
-                if (System.getenv("PLA_KEYSTORE_FILE").isNullOrBlank()) {
-                    signingConfigs.getByName("debug")
-                } else {
-                    signingConfigs.getByName("plaRelease")
-                }
+            // Gagal keras bila kunci PLA tidak ada: workflow
+            // berhenti sebelum build bila secret kosong, dan di
+            // sini rilis TIDAK pernah jatuh ke kunci debug.
+            signingConfig = signingConfigs.getByName("plaRelease")
             // Rilis compact: buang kode dan resource yang tidak terpakai
             // (R8 + shrinkResources). Tidak ada fitur yang dikorbankan:
             // proguard-rules.pro menjaga semua kelas Flutter, plugin,

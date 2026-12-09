@@ -1,0 +1,186 @@
+part of 'action_detail_screens.dart';
+
+class DefaultGesturesScreen extends StatefulWidget {
+  const DefaultGesturesScreen({
+    super.key,
+    required this.settings,
+    required this.onSettingsChanged,
+  });
+
+  final ReaderSettings settings;
+  final Future<void> Function() onSettingsChanged;
+
+  @override
+  State<DefaultGesturesScreen> createState() => _DefaultGesturesScreenState();
+}
+
+class _DefaultGesturesScreenState extends State<DefaultGesturesScreen> {
+  ReaderSettings get settings => widget.settings;
+
+  Future<void> _save() async {
+    await applySettings(settings);
+    await widget.onSettingsChanged();
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  Future<void> _open(Widget screen) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (BuildContext context) => screen,
+      ),
+    );
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+
+
+  /// Buka dialog multi-pilih jenis navigasi (seperti CSR: semua
+  /// jenis bisa dicentang sekaligus). Jenis "Terjemahan" hanya bisa
+  /// dicentang bila model bahasa utama dan kedua sudah diunduh.
+  Future<void> _pickNavType({required bool isPage}) async {
+    final List<int> ids = isPage
+        ? ReaderSettings.pageNavTypeIds
+        : ReaderSettings.viewNavTypeIds;
+    final Set<int> current =
+        isPage ? settings.pageNavTypes : settings.viewNavTypes;
+    // Jenis Terjemahan butuh model bahasa utama dan kedua.
+    final String fromCode = settings.language.split('-').first;
+    final String toCode = settings.secondaryLanguage.split('-').first;
+    bool translateReady = false;
+    try {
+      final Map<String, String> status =
+          await ReaderChannel.getTranslationModelStatus(
+        <String>[fromCode, toCode],
+      );
+      translateReady = status[fromCode] == 'downloaded' &&
+          status[toCode] == 'downloaded';
+    } on PlatformException {
+      translateReady = false;
+    }
+    if (!mounted) {
+      return;
+    }
+    final Set<int>? next = await _showMultiChoiceDialog(
+      context,
+      title: isPage
+          ? 'Jenis halaman yang digunakan'
+          : 'Jenis tampilan yang digunakan',
+      ids: ids,
+      current: current,
+      isEnabled: (int id) => id != 5 || translateReady,
+      unavailableReason: (int id) => id == 5
+          ? 'Model terjemahan belum diunduh. Buka Terjemahan '
+              'untuk mengunduh model.'
+          : '',
+    );
+    if (next == null) {
+      return;
+    }
+    // Set tidak boleh kosong: bila pengguna menghapus semua centang,
+    // kembali ke Default saja.
+    final Set<int> fixed = next.isEmpty ? <int>{0} : next;
+    if (isPage) {
+      settings.pageNavTypes = fixed;
+    } else {
+      settings.viewNavTypes = fixed;
+    }
+    await _save();
+  }
+
+  /// Ringkasan jenis yang dicentang, misalnya "Default, Kata".
+  String _navTypesLabel(Set<int> types) {
+    final List<int> sorted = types.toList()..sort();
+    return sorted.map(ReaderSettings.navTypeLabel).join(', ');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return JieshuoPage(
+      title: 'Pengaturan Gestur Default',
+      children: <Widget>[
+        JieshuoRow(
+          title: 'Tipe gestur default',
+          subtitle: 'Pindah item mengikuti jenis navigasi yang dipilih.',
+          onTap: () {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text(
+                  'Tipe gestur default mengikuti jenis navigasi di '
+                  'bawah ini.',
+                ),
+              ),
+            );
+          },
+        ),
+        JieshuoRow(
+          title: 'Jenis halaman yang digunakan',
+          value: _navTypesLabel(settings.pageNavTypes),
+          subtitle: 'Centang semua yang dipakai; usap atas/bawah '
+              'berganti jenis saat membaca.',
+          onTap: () => _pickNavType(isPage: true),
+        ),
+        JieshuoRow(
+          title: 'Jenis tampilan yang digunakan',
+          value: _navTypesLabel(settings.viewNavTypes),
+          subtitle: 'Centang semua yang dipakai; usap atas/bawah '
+              'berganti jenis saat membaca.',
+          onTap: () => _pickNavType(isPage: false),
+        ),
+                JieshuoRow(
+          title: 'Terjemahan',
+          subtitle: 'Model bahasa bisa diunduh, lalu jalan offline.',
+          onTap: () => _open(const TranslationScreen()),
+        ),
+        JieshuoRow(
+          title: 'Tetap pada jenis navigasi saat jendela berubah',
+          checked: settings.keepNavTypeOnWindowChange,
+          onChecked: (bool value) {
+            settings.keepNavTypeOnWindowChange = value;
+            _save();
+          },
+        ),
+        JieshuoRow(
+          title: 'Pengaturan gerakan alternatif',
+          subtitle: 'Geser kanan/kiri pindah item, geser atas/bawah ganti mode baca.',
+          checked: settings.invertGestures,
+          onChecked: (bool value) {
+            settings.invertGestures = value;
+            _save();
+          },
+        ),
+        const JieshuoRow(
+          title: 'Gunakan gerakan multi jari',
+          subtitle: 'Gerakan dua jari belum didukung.',
+        ),
+        const                 JieshuoRow(
+          title: 'Gunakan multipart gestur',
+          subtitle: 'Usap dua arah, misalnya ke kiri lalu ke kanan.',
+          checked: settings.multipartGestures,
+          onChecked: (bool value) {
+            settings.multipartGestures = value;
+            _save();
+          },
+        ),
+        const JieshuoRow(
+          title: 'Waktu tunggu untuk Gestur kedua',
+          value: '500',
+          subtitle: 'Ditentukan sistem Android, tidak bisa diubah.',
+        ),
+        JieshuoRow(
+          title: 'Pengaturan Multi-part gestur',
+          subtitle: 'Ubah fungsi tiap gerakan dua arah.',
+          onTap: () => _open(
+            CustomGestureEditor(
+              settings: settings,
+              onSettingsChanged: widget.onSettingsChanged,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}

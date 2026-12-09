@@ -139,7 +139,7 @@ class AboutScreen extends StatelessWidget {
           const Text(
             'Butuh izin aksesibilitas. Beberapa aplikasi memblokir '
             'layanan aksesibilitas, sehingga isinya tidak bisa dibaca. '
-            'OCR dan terjemahan otomatis belum tersedia di versi ini.',
+            'Terjemahan lokal tersedia lewat menu Unduh.',
             style: TextStyle(fontSize: 17, height: 1.6),
           ),
         ],

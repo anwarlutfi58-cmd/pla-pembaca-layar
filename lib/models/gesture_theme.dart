@@ -24,7 +24,13 @@ class GestureTheme {
   static const String readScreen = 'read_screen';
   static const String extraMenu = 'extra_menu';
   static const String actionMenu = 'action_menu';
-  static const String voiceAssistant = 'voice_assistant';
+  static const String copyText = 'copy_text';
+  static const String copyScreen = 'copy_screen';
+  static const String rateUp = 'rate_up';
+  static const String rateDown = 'rate_down';
+  static const String volumeUp = 'volume_up';
+  static const String volumeDown = 'volume_down';
+  static const String pauseResume = 'pause_resume';
   static const String goHome = 'go_home';
   static const String goRecents = 'go_recents';
   static const String goTop = 'go_top';
@@ -49,7 +55,13 @@ class GestureTheme {
     readScreen: 'Baca seluruh layar',
     extraMenu: 'Menu tambahan',
     actionMenu: 'Menu aksi',
-    voiceAssistant: 'Asisten suara',
+    copyText: 'Salin',
+    copyScreen: 'Salin layar',
+    rateUp: 'Cepat',
+    rateDown: 'Lambat',
+    volumeUp: 'Keras',
+    volumeDown: 'Pelan',
+    pauseResume: 'Jeda',
     goHome: 'Beranda',
     goRecents: 'Aplikasi terakhir',
     goTop: 'Pindah ke paling atas layar',
@@ -75,7 +87,13 @@ class GestureTheme {
     readScreen,
     extraMenu,
     actionMenu,
-    voiceAssistant,
+    copyText,
+    copyScreen,
+    rateUp,
+    rateDown,
+    volumeUp,
+    volumeDown,
+    pauseResume,
     goHome,
     goRecents,
     goTop,
@@ -144,7 +162,7 @@ class GestureTheme {
     'swipe_right_down': notifications,
     'swipe_up_left': extraMenu,
     'swipe_up_right': actionMenu,
-    'swipe_down_left': voiceAssistant,
+    'swipe_down_left': copyText,
     'swipe_down_right': mainMenu,
     'double_tap': click,
   };

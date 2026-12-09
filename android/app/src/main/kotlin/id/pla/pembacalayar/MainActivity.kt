@@ -241,6 +241,11 @@ class MainActivity : FlutterActivity() {
                     PlaScreenReaderService.beepExternal()
                     result.success(null)
                 }
+                "previewSound" -> {
+                    val name = call.argument<String>("name") ?: ""
+                    PlaScreenReaderService.previewSoundExternal(name)
+                    result.success(null)
+                }
                 "testSound" -> {
                     val kind = call.argument<String>("kind") ?: "next"
                     PlaScreenReaderService.playSoundExternal(kind)

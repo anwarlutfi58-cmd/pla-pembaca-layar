@@ -87,6 +87,10 @@ class ReaderSettings {
   static const String _keyAutoReadScreen = 'auto_read_screen';
   static const String _keyAnnounceWindowTitle = 'announce_window_title';
   static const String _keyAnnounceCaller = 'announce_caller';
+  static const String _keySpeechPauseMs = 'speech_pause_ms';
+  static const String _keySoundMove = 'sound_move';
+  static const String _keySoundSelect = 'sound_select';
+  static const String _keySoundError = 'sound_error';
   static const String _keyDictionary = 'dictionary';
   static const String _keyFilterWords = 'filter_words';
   static const String _keyFocusContentMode = 'focus_content_mode';
@@ -97,11 +101,13 @@ class ReaderSettings {
   static const String _keyVibrationPatternNotification =
       'vib_pattern_notification';
 
-  /// Mode baca: 0 = huruf, 1 = kata, 2 = baris.
+  /// Mode baca: 0 huruf, 1 kata, 2 kalimat, 3 baris, 4 paragraf.
   static const List<String> granularityLabels = <String>[
     'Huruf',
     'Kata',
+    'Kalimat',
     'Baris',
+    'Paragraf',
   ];
 
   /// Keluasan bacaan: 0 = label saja, 1 = label + petunjuk.
@@ -319,6 +325,14 @@ class ReaderSettings {
   /// Mode konten fokus: 0 = Normal, 1 = Hanya teks fokus.
   int focusContentMode;
 
+  /// Jeda antar bagian bacaan panjang, milidetik.
+  int speechPauseMs;
+
+  /// Suara efek untuk pindah / pilih / salah (id di SoundRegistry).
+  String soundMove;
+  String soundSelect;
+  String soundError;
+
   // --- Pola getaran per kejadian: 0 = Halus, 1 = Pendek, 2 = Panjang,
   // 3 = Ganda, 4 = Panjang-Halus. ---
   int vibrationPatternMove;
@@ -361,7 +375,7 @@ class ReaderSettings {
     this.soundThemeVolume = 60,
     this.vibrationFeedback = false,
     this.vibrationIntensity = 0,
-    this.pageNavTypes = const <int>{0, 1, 2, 3},
+    this.pageNavTypes = const <int>{0, 1, 2, 3, 6, 7},
     this.viewNavTypes = const <int>{0, 1, 2, 3, 4},
     this.keepNavTypeOnWindowChange = false,
     this.multipartGestures = true,
@@ -408,6 +422,10 @@ class ReaderSettings {
     this.dictionaryJson = '',
     this.filterWordsJson = '',
     this.focusContentMode = 0,
+    this.speechPauseMs = 0,
+    this.soundMove = 'saron',
+    this.soundSelect = 'gong',
+    this.soundError = 'kendang',
     this.vibrationPatternMove = 0,
     this.vibrationPatternActivate = 1,
     this.vibrationPatternBack = 0,
@@ -451,7 +469,7 @@ class ReaderSettings {
         prefs,
         _keyPageNavTypes,
         _keyPageNavType,
-        const <int>{0, 1, 2, 3},
+        const <int>{0, 1, 2, 3, 6, 7},
       ),
       viewNavTypes: _readNavTypeSet(
         prefs,
@@ -519,6 +537,10 @@ class ReaderSettings {
       dictionaryJson: prefs.getString(_keyDictionary) ?? '',
       filterWordsJson: prefs.getString(_keyFilterWords) ?? '',
       focusContentMode: prefs.getInt(_keyFocusContentMode) ?? 0,
+      speechPauseMs: prefs.getInt(_keySpeechPauseMs) ?? 0,
+      soundMove: prefs.getString(_keySoundMove) ?? 'saron',
+      soundSelect: prefs.getString(_keySoundSelect) ?? 'gong',
+      soundError: prefs.getString(_keySoundError) ?? 'kendang',
       vibrationPatternMove:
           prefs.getInt(_keyVibrationPatternMove) ?? 0,
       vibrationPatternActivate:
@@ -617,6 +639,10 @@ class ReaderSettings {
     await prefs.setString(_keyDictionary, dictionaryJson);
     await prefs.setString(_keyFilterWords, filterWordsJson);
     await prefs.setInt(_keyFocusContentMode, focusContentMode);
+    await prefs.setInt(_keySpeechPauseMs, speechPauseMs);
+    await prefs.setString(_keySoundMove, soundMove);
+    await prefs.setString(_keySoundSelect, soundSelect);
+    await prefs.setString(_keySoundError, soundError);
     await prefs.setInt(_keyVibrationPatternMove, vibrationPatternMove);
     await prefs.setInt(
         _keyVibrationPatternActivate, vibrationPatternActivate);
@@ -659,6 +685,13 @@ class ReaderSettings {
     'Karakter',
     'Kata',
     'Paragraf',
+    'Kalimat',
+    'Baris',
+    'Judul',
+    'Tautan',
+    'Tombol',
+    'Daftar',
+    'Kontrol',
   ];
 
   static const List<String> viewNavTypeLabels = <String>[
@@ -667,6 +700,13 @@ class ReaderSettings {
     'Kata',
     'Paragraf',
     'Salin',
+    'Kalimat',
+    'Baris',
+    'Judul',
+    'Tautan',
+    'Tombol',
+    'Daftar',
+    'Kontrol',
   ];
 
   /// Nama jenis navigasi menurut id-nya (termasuk Terjemahan).
@@ -684,16 +724,30 @@ class ReaderSettings {
         return 'Salin';
       case 5:
         return 'Terjemahan';
+      case 6:
+        return 'Kalimat';
+      case 7:
+        return 'Baris';
+      case 8:
+        return 'Judul';
+      case 9:
+        return 'Tautan';
+      case 10:
+        return 'Tombol';
+      case 11:
+        return 'Daftar';
+      case 12:
+        return 'Kontrol';
       default:
         return 'Default';
     }
   }
 
   /// Daftar id jenis yang boleh dicentang untuk halaman.
-  static const List<int> pageNavTypeIds = <int>[0, 1, 2, 3, 5];
+  static const List<int> pageNavTypeIds = <int>[0, 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12];
 
   /// Daftar id jenis yang boleh dicentang untuk tampilan.
-  static const List<int> viewNavTypeIds = <int>[0, 1, 2, 3, 4, 5];
+  static const List<int> viewNavTypeIds = <int>[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 
   /// Ubah set jenis navigasi menjadi string "0,1,2,3" untuk
   /// disimpan di SharedPreferences (Dart dan Kotlin).
@@ -851,6 +905,10 @@ class ReaderSettings {
     dictionaryJson = fresh.dictionaryJson;
     filterWordsJson = fresh.filterWordsJson;
     focusContentMode = fresh.focusContentMode;
+    speechPauseMs = fresh.speechPauseMs;
+    soundMove = fresh.soundMove;
+    soundSelect = fresh.soundSelect;
+    soundError = fresh.soundError;
     vibrationPatternMove = fresh.vibrationPatternMove;
     vibrationPatternActivate = fresh.vibrationPatternActivate;
     vibrationPatternBack = fresh.vibrationPatternBack;
@@ -858,7 +916,7 @@ class ReaderSettings {
     vibrationPatternNotification = fresh.vibrationPatternNotification;
   }
 
-  String get granularityLabel => granularityLabels[granularity.clamp(0, 2)];
+  String get granularityLabel => granularityLabels[granularity.clamp(0, 4)];
 
   String get verbosityLabel => verbosityLabels[verbosity.clamp(0, 1)];
 

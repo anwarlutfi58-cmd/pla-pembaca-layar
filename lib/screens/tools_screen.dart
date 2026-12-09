@@ -1,0 +1,94 @@
+part of 'advanced_tools_screens.dart';
+
+class ToolsScreen extends StatelessWidget {
+  const ToolsScreen({
+    super.key,
+    required this.settings,
+  });
+
+  final ReaderSettings settings;
+
+  Future<void> _run(
+    BuildContext context,
+    Future<void> Function() action,
+    String failMessage,
+  ) async {
+    try {
+      await action();
+    } on PlatformException {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(failMessage)),
+        );
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return JieshuoPage(
+      title: 'Alat',
+      children: <Widget>[
+        JieshuoRow(
+          title: 'Tes suara',
+          subtitle: 'Bacakan kalimat contoh dengan pengaturan saat ini.',
+          onTap: () => _run(
+            context,
+            () => ReaderChannel.speak(
+              'Ini suara PLA Pembaca Layar. Kecepatan '
+              '${settings.rate.toStringAsFixed(1)}.',
+            ),
+            'Suara belum bisa dites karena layanan belum aktif.',
+          ),
+        ),
+        JieshuoRow(
+          title: 'Baca seluruh layar',
+          subtitle: 'Membacakan seluruh teks di layar yang sedang aktif.',
+          onTap: () => _run(
+            context,
+            ReaderChannel.readCurrentScreen,
+            'Layar belum bisa dibaca karena layanan belum aktif.',
+          ),
+        ),
+        JieshuoRow(
+          title: 'Baca jam dan baterai',
+          subtitle: 'Membacakan jam dan sisa baterai saat ini.',
+          onTap: () => _run(
+            context,
+            ReaderChannel.readStatus,
+            'Jam dan baterai belum bisa dibaca karena layanan belum aktif.',
+          ),
+        ),
+        JieshuoRow(
+          title: 'Panel Panah',
+          subtitle: 'Tombol panah besar di layar.',
+          onTap: () {
+            Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (BuildContext context) => const DpadPanelScreen(),
+              ),
+            );
+          },
+        ),
+        JieshuoRow(
+          title: 'Kembali',
+          subtitle: 'Perintah kembali lewat layanan.',
+          onTap: () => _run(
+            context,
+            ReaderChannel.goBack,
+            'Perintah kembali gagal karena layanan belum aktif.',
+          ),
+        ),
+        JieshuoRow(
+          title: 'Beranda',
+          subtitle: 'Kembali ke Beranda lewat layanan.',
+          onTap: () => _run(
+            context,
+            ReaderChannel.goHome,
+            'Perintah Beranda gagal karena layanan belum aktif.',
+          ),
+        ),
+              ],
+    );
+  }
+}

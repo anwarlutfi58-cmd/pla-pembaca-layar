@@ -1,18 +1,4 @@
-# Build otomatis PLA Pembaca Layar oleh robot GitHub (GitHub Actions).
-# Setiap push ke cabang main (dan setiap pull request) akan:
-#   1. Menyiapkan Flutter stable
-#   2. Menjalankan flutter pub get
-#   3. Menjalankan flutter analyze
-#   4. Mendekode keystore rilis dari secret PLA_KEYSTORE_BASE64 bila ada
-#      (pola yang sama dengan pla-Manager / TTS 2; bila secret belum
-#      dipasang di repo ini, build rilis jatuh ke kunci debug — lihat
-#      android/app/build.gradle.kts — dan JANGAN diklaim sama kuncinya)
-#   5. Membangun APK debug DAN APK rilis compact (minify + shrinkResources,
-#      split per ABI)
-#   6. Mengunggah kedua APK sebagai artifact
-# Status hijau/merah terlihat di tab Actions repo.
-# Tidak ada proses build yang dijalankan di komputer penulis kode.
-
+# Build PLA Pembaca Layar: uji + satu APK rilis bertanda tangan kunci PLA.
 name: Flutter CI
 
 on:
@@ -24,7 +10,7 @@ on:
 
 jobs:
   build:
-    name: Build APK debug dan rilis
+    name: Uji dan build APK rilis
     runs-on: ubuntu-latest
     steps:
       - name: Checkout kode
@@ -42,59 +28,55 @@ jobs:
           channel: stable
           flutter-version: '3.24.5'
 
-      - name: Periksa versi Flutter
-        run: flutter --version
-
       - name: Ambil dependensi
         run: flutter pub get
 
       - name: Periksa kode (analyze)
         run: flutter analyze
 
-      # Kunci rilis TETAP (sama dengan PLA Game / PLA Manager): keystore
-      # disimpan sebagai secret repo PLA_KEYSTORE_BASE64, didekode ke
-      # berkas sementara runner. Bila secret belum ada di repo ini,
-      # langkah ini hanya memberi tahu dan build rilis lanjut dengan
-      # kunci debug sebagai fallback (jangan gagalkan build karenanya).
-      - name: Dekode keystore rilis (bila secret ada)
+      - name: Uji Dart
+        run: flutter test
+
+      - name: Uji unit Kotlin
+        working-directory: android
+        run: ./gradlew :app:testDebugUnitTest --stacktrace
+
+      # Gagal keras bila secret kunci PLA belum dipasang di repo ini.
+      - name: Dekode keystore rilis (wajib ada)
         env:
           PLA_KEYSTORE_BASE64: ${{ secrets.PLA_KEYSTORE_BASE64 }}
         shell: bash
         run: |
           if [ -z "$PLA_KEYSTORE_BASE64" ]; then
-            echo "PLA_KEYSTORE_BASE64 belum dipasang di repo ini; build rilis memakai kunci debug sebagai fallback."
-            exit 0
+            echo "::error::PLA_KEYSTORE_BASE64 belum dipasang di repo ini; build rilis berhenti."
+            exit 1
           fi
-          printf '%s' "$PLA_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/pla-pembaca-layar-release.p12"
-          echo "PLA_KEYSTORE_FILE=$RUNNER_TEMP/pla-pembaca-layar-release.p12" >> "$GITHUB_ENV"
-          echo "Keystore rilis didekode dari secret."
+          printf '%s' "$PLA_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/pla-release.p12"
+          echo "PLA_KEYSTORE_FILE=$RUNNER_TEMP/pla-release.p12" >> "$GITHUB_ENV"
 
-      - name: Build APK debug
-        run: flutter build apk --debug
-
-      - name: Build APK rilis compact (split per ABI)
+      - name: Build satu APK rilis
         env:
           PLA_KEYSTORE_PASSWORD: ${{ secrets.PLA_KEYSTORE_PASSWORD }}
           PLA_KEY_ALIAS: ${{ secrets.PLA_KEY_ALIAS }}
           PLA_KEY_PASSWORD: ${{ secrets.PLA_KEY_PASSWORD }}
-        run: flutter build apk --release --split-per-abi
+        run: flutter build apk --release
 
-      - name: Tampilkan ukuran APK
+      - name: Verifikasi sidik jari kunci PLA
         shell: bash
         run: |
-          ls -lh build/app/outputs/flutter-apk/
-          du -b build/app/outputs/flutter-apk/*.apk
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          CERT=$("$APKSIGNER" verify --print-certs build/app/outputs/flutter-apk/app-release.apk | grep -i "SHA-256" | head -1)
+          echo "$CERT"
+          EXPECTED="3C:F4:FF:F1:73:AF:5E:17:D9:F3:18:F3:B8:71:E0:56:22:7B:A1:CA:BA:54:3F:EF:25:E7:A3:51:E1:13:C2:8F"
+          if ! echo "$CERT" | grep -qi "$EXPECTED"; then
+            echo "::error::Sidik jari APK tidak sama dengan kunci PLA."
+            exit 1
+          fi
+          echo "Sidik jari cocok: $EXPECTED"
 
-      - name: Unggah APK debug
+      - name: Unggah satu artefak APK rilis
         uses: actions/upload-artifact@v4
         with:
-          name: PLA-PembacaLayar-debug
-          path: build/app/outputs/flutter-apk/app-debug.apk
-          if-no-files-found: error
-
-      - name: Unggah APK rilis
-        uses: actions/upload-artifact@v4
-        with:
-          name: PLA-PembacaLayar-release
-          path: build/app/outputs/flutter-apk/app-*-release.apk
+          name: PLA-PembacaLayar
+          path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error

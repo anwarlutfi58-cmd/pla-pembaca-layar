@@ -256,6 +256,12 @@ class ReaderChannel {
         <String, dynamic>{'enabled': enabled});
   }
 
+  /// Pratinjau satu suara efek menurut id-nya.
+  static Future<void> previewSound(String name) async {
+    await _channel.invokeMethod<void>('previewSound',
+        <String, dynamic>{'name': name});
+  }
+
   /// Bunyikan sekali suara penanda (earcon) untuk menguji.
   static Future<void> testEarcon() async {
     await _channel.invokeMethod<void>('testEarcon');

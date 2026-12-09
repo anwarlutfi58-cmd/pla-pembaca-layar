@@ -52,7 +52,7 @@ class GesturesScreen extends StatelessWidget {
     },
     {
       'gesture': 'Geser bawah lalu kiri',
-      'action': 'Asisten suara (belum tersedia di versi ini).',
+      'action': 'Salin teks elemen yang difokus.',
     },
     {
       'gesture': 'Geser atas lalu kiri',
@@ -101,7 +101,7 @@ class GesturesScreen extends StatelessWidget {
     },
     {
       'gesture': 'Geser bawah lalu kiri',
-      'action': 'Asisten suara (belum tersedia di versi ini).',
+      'action': 'Salin teks elemen yang difokus.',
     },
     {
       'gesture': 'Geser bawah lalu kanan',
@@ -115,16 +115,15 @@ class GesturesScreen extends StatelessWidget {
     {
       'gesture': 'Tombol panah keyboard (atas/bawah/kiri/kanan)',
       'action': 'Memindahkan fokus. Panel panah di layar tersedia di '
-          '"Plugin dan peralatan" untuk HP tanpa keyboard.',
+          '"Alat" untuk HP tanpa keyboard.',
     },
     {
       'gesture': 'Menu global, lalu "Gulir ke bawah" atau "Gulir ke atas"',
-      'action': 'Menggulir layar. (Geser dua jari belum didukung di versi '
-          'ini karena konstanta gerakannya belum ada di SDK yang dipakai.)',
+      'action': 'Menggulir layar.',
     },
     {
       'gesture': 'Geser atas atau bawah (dalam mode baca teks)',
-      'action': 'Ganti mode baca: huruf, kata, atau baris.',
+      'action': 'Ganti mode baca.',
     },
   ];
 

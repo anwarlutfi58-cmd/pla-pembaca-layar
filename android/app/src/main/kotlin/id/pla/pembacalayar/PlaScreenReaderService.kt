@@ -102,6 +102,13 @@ class PlaScreenReaderService : AccessibilityService() {
         const val NAV_PARAGRAPH = 3
         const val NAV_COPY = 4
         const val NAV_TRANSLATE = 5
+        const val NAV_SENTENCE = 6
+        const val NAV_LINE = 7
+        const val NAV_HEADING = 8
+        const val NAV_LINK = 9
+        const val NAV_BUTTON = 10
+        const val NAV_LIST = 11
+        const val NAV_CONTROL = 12
 
         fun navTypeName(type: Int): String = when (type) {
             NAV_CHARACTER -> "Karakter"
@@ -109,14 +116,24 @@ class PlaScreenReaderService : AccessibilityService() {
             NAV_PARAGRAPH -> "Paragraf"
             NAV_COPY -> "Salin"
             NAV_TRANSLATE -> "Terjemahan"
+            NAV_SENTENCE -> "Kalimat"
+            NAV_LINE -> "Baris"
+            NAV_HEADING -> "Judul"
+            NAV_LINK -> "Tautan"
+            NAV_BUTTON -> "Tombol"
+            NAV_LIST -> "Daftar"
+            NAV_CONTROL -> "Kontrol"
             else -> "Default"
         }
 
         /** Satuan baca (granularity) untuk satu jenis navigasi. */
         fun granularityForNavType(type: Int): Int = when (type) {
-            NAV_CHARACTER -> 0
-            NAV_PARAGRAPH -> 2
-            else -> 1
+            NAV_CHARACTER -> TextUnits.CHARACTER
+            NAV_WORD -> TextUnits.WORD
+            NAV_SENTENCE -> TextUnits.SENTENCE
+            NAV_LINE -> TextUnits.LINE
+            NAV_PARAGRAPH -> TextUnits.PARAGRAPH
+            else -> TextUnits.WORD
         }
 
         fun navTypeSetString(types: Set<Int>): String =
@@ -158,6 +175,10 @@ class PlaScreenReaderService : AccessibilityService() {
 
         fun playSoundExternal(kind: String) {
             instance?.playFeedbackSound(kind)
+        }
+
+        fun previewSoundExternal(soundId: String) {
+            instance?.previewSound(soundId)
         }
 
         fun dpadExternal(direction: String) {
@@ -251,7 +272,8 @@ class PlaScreenReaderService : AccessibilityService() {
     private var pitch = 1.0f
     private var volume = 1.0f
     private var languageTag = "id-ID"
-    private var granularity = 1 // 0 huruf, 1 kata, 2 baris
+    private var granularity = 1 // TextUnits: 0 huruf, 1 kata, 2 kalimat, 3 baris, 4 paragraf
+    private var speechPauseMs = 0
     private var verbosity = 1 // 0 label saja, 1 label + petunjuk
     private var earcons = true
     private var invertGestures = false
@@ -291,16 +313,14 @@ class PlaScreenReaderService : AccessibilityService() {
 
     // Umpan balik suara gamelan dan getaran.
     private var soundTheme = "Gamelan"
+    private var soundMove = "saron"
+    private var soundSelect = "gong"
+    private var soundError = "kendang"
+    private val soundIds = mutableMapOf<String, Int>()
     private var soundThemeVolume = 60
     private var vibrationFeedback = false
     private var vibrationIntensity = 0 // 0 Kecil, 1 Sedang, 2 Besar
     private var soundPool: SoundPool? = null
-    private var soundNext = 0
-    private var soundPrev = 0
-    private var soundSelect = 0
-    private var soundError = 0
-    private var soundBack = 0
-    private var soundNotify = 0
     private var vibrator: Vibrator? = null
 
     // Pengaturan gerakan lanjutan.
@@ -309,7 +329,7 @@ class PlaScreenReaderService : AccessibilityService() {
     // saat membaca. Id jenis: 0 Default, 1 Karakter, 2 Kata,
     // 3 Paragraf, 4 Salin (hanya tampilan), 5 Terjemahan.
     // `currentNavType` adalah jenis halaman yang sedang aktif.
-    private var pageNavTypes: MutableSet<Int> = mutableSetOf(0, 1, 2, 3)
+    private var pageNavTypes: MutableSet<Int> = mutableSetOf(0, 1, 2, 3, 6, 7)
     private var viewNavTypes: MutableSet<Int> = mutableSetOf(0, 1, 2, 3, 4)
     private var currentNavType = 0
     private var translationMissingAnnounced = false
@@ -765,6 +785,7 @@ class PlaScreenReaderService : AccessibilityService() {
         volume = prefs.getFloat("volume", 1.0f)
         languageTag = prefs.getString("language", "id-ID") ?: "id-ID"
         granularity = prefs.getInt("granularity", 1)
+        speechPauseMs = prefs.getInt("speech_pause_ms", 0)
         verbosity = prefs.getInt("verbosity", 1)
         earcons = prefs.getBoolean("earcons", true)
         invertGestures = prefs.getBoolean("invert_gestures", false)
@@ -782,6 +803,9 @@ class PlaScreenReaderService : AccessibilityService() {
         readCustomLabels = prefs.getBoolean("read_custom_labels", false)
         readListItems = prefs.getBoolean("read_list_items", false)
         soundTheme = prefs.getString("sound_theme", "Gamelan") ?: "Gamelan"
+        soundMove = prefs.getString("sound_move", "saron") ?: "saron"
+        soundSelect = prefs.getString("sound_select", "gong") ?: "gong"
+        soundError = prefs.getString("sound_error", "kendang") ?: "kendang"
         soundThemeVolume = prefs.getInt("sound_theme_volume", 60)
         vibrationFeedback = prefs.getBoolean("vibration_feedback", false)
         vibrationIntensity = prefs.getInt("vibration_intensity", 0)
@@ -789,7 +813,7 @@ class PlaScreenReaderService : AccessibilityService() {
             prefs,
             "page_nav_types",
             "page_nav_type",
-            defaultSet = setOf(0, 1, 2, 3),
+            defaultSet = setOf(0, 1, 2, 3, 6, 7),
         )
         viewNavTypes = loadNavTypeSet(
             prefs,
@@ -947,26 +971,17 @@ class PlaScreenReaderService : AccessibilityService() {
                 .setMaxStreams(4)
                 .setAudioAttributes(attributes)
                 .build()
-            soundsToLoad = 6
-            soundsLoadedCount = 0
-            soundsLoaded = false
-            soundPool?.setOnLoadCompleteListener { _, _, _ ->
-                soundsLoadedCount++
-                if (soundsLoadedCount >= soundsToLoad) {
-                    soundsLoaded = true
-                    if (pendingStartupSound) {
-                        pendingStartupSound = false
-                        playFeedbackSound("select")
-                    }
+            soundIds.clear()
+            val registryIds = SoundRegistry.ids()
+            soundsToLoad = registryIds.size
+            for (sid in registryIds) {
+                val resId = resources.getIdentifier(
+                    "snd_" + sid, "raw", packageName,
+                )
+                if (resId != 0) {
+                    soundIds[sid] = soundPool?.load(this, resId, 1) ?: 0
                 }
             }
-            soundNext = soundPool?.load(this, R.raw.gamelan_next, 1) ?: 0
-            soundPrev = soundPool?.load(this, R.raw.gamelan_prev, 1) ?: 0
-            soundSelect = soundPool?.load(this, R.raw.gamelan_select, 1) ?: 0
-            soundError = soundPool?.load(this, R.raw.gamelan_error, 1) ?: 0
-            soundBack = soundPool?.load(this, R.raw.gamelan_back, 1) ?: 0
-            soundNotify =
-                soundPool?.load(this, R.raw.gamelan_notify, 1) ?: 0
             mainHandler.postDelayed({
                 if (!soundsLoaded) {
                     soundsLoaded = true
@@ -994,33 +1009,32 @@ class PlaScreenReaderService : AccessibilityService() {
         if (!earcons) {
             return
         }
-        if (soundTheme == "Gamelan") {
-            // Bila berkas gamelan belum selesai dimuat atau
-            // SoundPool tidak tersedia, JANGAN diam: pakai bip
-            // sistem supaya tetap ada tanda bunyi saat menggeser.
-            val pool = soundPool
-            val id = when (kind) {
-                "next" -> soundNext
-                "prev" -> soundPrev
-                "select" -> soundSelect
-                "error" -> soundError
-                "back" -> soundBack
-                "notify" -> soundNotify
-                else -> 0
-            }
-            if (!soundsLoaded || pool == null || id == 0) {
-                beep()
-                return
-            }
-            val volume = (soundThemeVolume.coerceIn(0, 100) / 100f)
-            try {
-                pool.play(id, volume, volume, 1, 0, 1.0f)
-            } catch (_: Exception) {
-                beep()
-            }
-        } else {
+        val chosen = when (kind) {
+            "select", "notify" -> soundSelect
+            "error" -> soundError
+            else -> soundMove
+        }
+        playSoundById(chosen)
+    }
+
+    /** Mainkan satu suara efek menurut id-nya (pratinjau). */
+    fun playSoundById(soundId: String) {
+        val pool = soundPool
+        val id = soundIds[soundId] ?: 0
+        if (!soundsLoaded || pool == null || id == 0) {
+            beep()
+            return
+        }
+        val vol = (soundThemeVolume.coerceIn(0, 100) / 100f)
+        try {
+            pool.play(id, vol, vol, 1, 0, 1.0f)
+        } catch (_: Exception) {
             beep()
         }
+    }
+
+    fun previewSound(soundId: String) {
+        playSoundById(soundId)
     }
 
     /** Getaran untuk satu kejadian: "move", "activate", "back",
@@ -1881,14 +1895,12 @@ class PlaScreenReaderService : AccessibilityService() {
 
     private fun speakNode(node: AccessibilityNodeInfo, interrupt: Boolean) {
         val text = nodeText(node) ?: return
-        currentText = node.text?.toString().orEmpty()
+        currentText = node.text?.toString()
+            ?: node.contentDescription?.toString().orEmpty()
         unitIndex = -1
-        // Jenis tampilan "Salin": teks elemen yang dibacakan juga
-        // disalin ke papan klip. Jenis tampilan "Terjemahan":
-        // bacakan terjemahan teks elemen.
-        if (viewNavTypes.contains(NAV_COPY) && currentText.isNotBlank()) {
-            copyTextToClipboard(currentText)
-        }
+        // Salin TIDAK lagi otomatis: menyalin hanya lewat tindakan
+        // salin yang disengaja (menu aksi, menu papan klip, gestur
+        // salin). Jenis tampilan "Terjemahan": bacakan terjemahan.
         if (viewNavTypes.contains(NAV_TRANSLATE) && currentText.isNotBlank()) {
             speakNodeTranslated(currentText)
             return
@@ -2042,15 +2054,10 @@ class PlaScreenReaderService : AccessibilityService() {
 
     fun moveByUnit(delta: Int) {
         if (currentText.isBlank()) {
-            moveFocus(delta, jump = 10)
+            speak("Tidak ada teks.", interrupt = true)
             return
         }
-        val units: List<String> = when (granularity) {
-            0 -> currentText.map { it.toString() }
-            2 -> currentText.split("\n").filter { it.isNotBlank() }
-            else -> currentText.split("\\s+".toRegex())
-                .filter { it.isNotBlank() }
-        }
+        val units = TextUnits.split(granularity, currentText)
         if (units.isEmpty()) {
             return
         }
@@ -2062,8 +2069,7 @@ class PlaScreenReaderService : AccessibilityService() {
         unitIndex = next
         val unit = units[next]
         val spoken = when (granularity) {
-            0 -> "Huruf $unit"
-            2 -> "Baris $unit"
+            TextUnits.CHARACTER -> "Huruf $unit"
             else -> unit
         }
         speak(spoken, interrupt = true)
@@ -2117,8 +2123,53 @@ class PlaScreenReaderService : AccessibilityService() {
                 moveByUnit(delta)
             }
             NAV_TRANSLATE -> moveFocusTranslated(delta)
+            NAV_HEADING -> moveFocusByKind(delta, ElementKinds.HEADING)
+            NAV_LINK -> moveFocusByKind(delta, ElementKinds.LINK)
+            NAV_BUTTON -> moveFocusByKind(delta, ElementKinds.BUTTON)
+            NAV_LIST -> moveFocusByKind(delta, ElementKinds.LIST)
+            NAV_CONTROL -> moveFocusByKind(delta, ElementKinds.CONTROL)
             else -> moveFocus(delta)
         }
+    }
+
+    /** Pindah fokus hanya antar elemen satu golongan (judul,
+     * tautan, tombol, daftar, kontrol). */
+    private fun moveFocusByKind(delta: Int, kind: String) {
+        val all = synchronized(nodeLock) { nodeList.toList() }
+        val matches = all.filter { node ->
+            val heading = try {
+                Build.VERSION.SDK_INT >= 28 && node.isHeading
+            } catch (_: Exception) {
+                false
+            }
+            ElementKinds.classify(
+                node.className?.toString().orEmpty(), heading,
+            ) == kind
+        }
+        if (matches.isEmpty()) {
+            playFeedbackSound("error")
+            vibrateForEvent("error")
+            speak("Tidak ada $kind di layar ini.", interrupt = true)
+            return
+        }
+        val currentPos = matches.indexOfFirst {
+            all.indexOf(it) == focusIndex
+        }
+        val nextPos = if (currentPos < 0) {
+            if (delta > 0) 0 else matches.size - 1
+        } else {
+            (currentPos + delta).coerceIn(0, matches.size - 1)
+        }
+        focusIndex = all.indexOf(matches[nextPos])
+        try {
+            matches[nextPos].performAction(
+                AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS,
+            )
+        } catch (_: Exception) {
+        }
+        playFeedbackSound(if (delta > 0) "next" else "prev")
+        vibrateForEvent("move")
+        speakNode(matches[nextPos], interrupt = true)
     }
 
     /** Pindah elemen lalu bacakan terjemahan teks elemen itu. */
@@ -2229,6 +2280,16 @@ class PlaScreenReaderService : AccessibilityService() {
         // dan antrekan sisanya supaya seluruh layar terbaca.
         var first = true
         text.chunked(900).forEach { part ->
+            if (!first && speechPauseMs > 0) {
+                try {
+                    tts?.playSilentUtterance(
+                        speechPauseMs.toLong(),
+                        TextToSpeech.QUEUE_ADD,
+                        "pla-pause-read",
+                    )
+                } catch (_: Exception) {
+                }
+            }
             speak(part, interrupt = first)
             first = false
         }
@@ -2560,25 +2621,7 @@ class PlaScreenReaderService : AccessibilityService() {
      *   papan klip, atas-lalu-kiri = dikte suara.
      * "Balik gerakan" menukar sumbu atas-bawah dengan kiri-kanan.
      */
-    private val defaultGestureTheme = mapOf(
-        "swipe_up" to "nav_prev",
-        "swipe_down" to "nav_next",
-        "swipe_left" to "item_prev",
-        "swipe_right" to "item_next",
-        "double_tap" to "click",
-        "swipe_left_right" to "scroll_down",
-        "swipe_right_left" to "scroll_up",
-        "swipe_up_down" to "clear",
-        "swipe_down_up" to "click",
-        "swipe_left_up" to "dictate",
-        "swipe_left_down" to "read_chat",
-        "swipe_right_up" to "read_screen",
-        "swipe_right_down" to "notifications",
-        "swipe_up_left" to "extra_menu",
-        "swipe_up_right" to "action_menu",
-        "swipe_down_left" to "clipboard_menu",
-        "swipe_down_right" to "main_menu",
-    )
+    private val defaultGestureTheme = GestureMap.defaultTheme
 
     /** Jalankan satu fungsi gerakan dari tema kustom atau bawaan. */
     private fun runGestureFunction(function: String): Boolean {
@@ -2629,10 +2672,13 @@ class PlaScreenReaderService : AccessibilityService() {
             "read_screen" -> readWholeScreen()
             "extra_menu" -> openExtraMenu()
             "action_menu" -> openActionMenu()
-            "voice_assistant" -> speak(
-                "Asisten suara belum tersedia di versi ini.",
-                interrupt = true,
-            )
+            "copy_text" -> copyFocusedText()
+            "copy_screen" -> copyScreenText()
+            "rate_up" -> adjustRate(0.1f)
+            "rate_down" -> adjustRate(-0.1f)
+            "volume_up" -> adjustVolume(0.1f)
+            "volume_down" -> adjustVolume(-0.1f)
+            "pause_resume" -> togglePause()
             "go_home" -> {
                 playFeedbackSound("back")
                 performGlobalAction(GLOBAL_ACTION_HOME)
@@ -2825,7 +2871,7 @@ class PlaScreenReaderService : AccessibilityService() {
      * tombol dilepas — tekan singkat menjalankan aksi singkat,
      * tekan lama menjalankan aksi lama. Tombol panah keyboard
      * fisik/Bluetooth memindahkan fokus. Tombol headset: tekan
-     * singkat = item berikutnya, tekan lama = asisten suara.
+     * singkat = item berikutnya, tekan lama = baca layar.
      */
     override fun onKeyEvent(event: KeyEvent): Boolean {
         val keyCode = event.keyCode
@@ -2947,10 +2993,7 @@ class PlaScreenReaderService : AccessibilityService() {
                 if (event.action == KeyEvent.ACTION_UP) {
                     val heldMs = now - headsetDownMs
                     if (heldMs >= longPressMs) {
-                        speak(
-                            "Asisten suara belum tersedia di versi ini.",
-                            interrupt = true,
-                        )
+                        readWholeScreen()
                     } else {
                         moveFocus(1)
                     }
@@ -3098,6 +3141,51 @@ class PlaScreenReaderService : AccessibilityService() {
             speak("Tidak ada yang bisa digulir.", interrupt = true)
         } else {
             playFeedbackSound("error")
+        }
+    }
+
+    /** Salin semua teks layar ke papan klip. */
+    private fun copyScreenText() {
+        val nodes = synchronized(nodeLock) { nodeList.toList() }
+        val text = nodes.mapNotNull { nodeText(it) }
+            .joinToString(". ").trim()
+        if (text.isBlank()) {
+            speak("Tidak ada teks di layar ini.", interrupt = true)
+            return
+        }
+        if (copyTextToClipboard(text)) {
+            speak("Teks disalin.", interrupt = true)
+        } else {
+            speak("Teks gagal disalin.", interrupt = true)
+        }
+    }
+
+    private fun adjustRate(delta: Float) {
+        rate = (rate + delta).coerceIn(0.5f, 2.0f)
+        getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().putFloat("rate", rate).apply()
+        applyTtsSettings()
+        speak("Kecepatan ${(rate * 100).toInt()} persen.", interrupt = true)
+    }
+
+    private fun adjustVolume(delta: Float) {
+        volume = (volume + delta).coerceIn(0.1f, 1.0f)
+        getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().putFloat("volume", volume).apply()
+        speak("Volume ${(volume * 100).toInt()} persen.", interrupt = true)
+    }
+
+    /** Jeda/lanjut bacaan teks panjang. */
+    private fun togglePause() {
+        if (speakingLongText && !longTextPaused) {
+            longTextPaused = true
+            tts?.stop()
+            speak("Bacaan dijeda.", interrupt = true)
+        } else if (longTextPaused && currentText.isNotBlank()) {
+            longTextPaused = false
+            speak(currentText, interrupt = true)
+        } else {
+            tts?.stop()
         }
     }
 
