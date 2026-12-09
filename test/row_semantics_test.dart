@@ -22,8 +22,9 @@ void main() {
       return true;
     }
 
+    // ignore: deprecated_member_use
     final SemanticsNode? root =
-        tester.binding.rootPipelineOwner.semanticsOwner?.rootSemanticsNode;
+        tester.binding.pipelineOwner.semanticsOwner?.rootSemanticsNode;
     if (root != null) {
       walk(root);
     }
