@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:pla_pembaca_layar/models/reader_settings.dart';
 
 /// Dialog pemilih banyak nilai dan satu nilai (dibagikan
 /// antar layar pengaturan tindakan).
