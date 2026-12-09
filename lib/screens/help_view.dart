@@ -65,7 +65,7 @@ class HelpScreen extends StatelessWidget {
           onTap: () => _openLesson(
             context,
             'Cara cepat memakai',
-            '1. Nyalakan layanan di Pengaturan Aksesibilitas.\n'
+            '1. Aktifkan layanan lewat Pengaturan Aksesibilitas.\n'
             '2. Beri pengecualian baterai supaya layanan tidak mati.\n'
             '3. Tekan Mulai Membaca.\n'
             '4. Sentuh layar untuk mendengar elemen di bawah jari.\n'
@@ -230,7 +230,7 @@ class HelpScreen extends StatelessWidget {
         ),
         JieshuoRow(
           title: 'Kalau layanan sering mati',
-          subtitle: 'Periksa perlindungan latar belakang.',
+          subtitle: 'Lihat keadaan latar.',
           onTap: () => _openLesson(
             context,
             'Kalau layanan sering mati',

@@ -51,7 +51,7 @@ class _HomeScreenState extends State<HomeScreen>
   }
 
   /// Begitu aplikasi kembali ke depan — misalnya sesudah pengguna
-  /// menyalakan layanan di Pengaturan Aksesibilitas sistem — periksa
+  /// mengaktifkan layanan di Pengaturan Aksesibilitas sistem — cek
   /// lagi statusnya supaya tombol langsung aktif tanpa harus
   /// membuka ulang aplikasi.
   @override

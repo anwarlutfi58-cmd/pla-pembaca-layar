@@ -285,7 +285,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 // Layanan belum berjalan; pengaturan tetap tersimpan.
               }
             },
-            child: const Text('Simpan dan Tes Suara'),
+            child: const Text('Simpan dan Dengar Suara'),
           ),
         ],
       ),
