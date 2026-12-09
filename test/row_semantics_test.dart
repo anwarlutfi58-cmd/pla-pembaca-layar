@@ -13,12 +13,13 @@ import 'package:pla_pembaca_layar/widgets/jieshuo_list.dart';
 void main() {
   List<String> allLabels(WidgetTester tester) {
     final List<String> out = <String>[];
-    void walk(SemanticsNode node) {
+    bool walk(SemanticsNode node) {
       final String label = node.getSemanticsData().label;
       if (label.isNotEmpty) {
         out.add(label);
       }
       node.visitChildren(walk);
+      return true;
     }
 
     final SemanticsNode? root =
