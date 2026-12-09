@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:pla_pembaca_layar/models/reader_settings.dart';
 import 'package:pla_pembaca_layar/screens/settings_apply.dart';

@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:pla_pembaca_layar/screens/content_detail_screens.dart';
 import 'package:pla_pembaca_layar/services/reader_channel.dart';
 
 
