@@ -4,10 +4,7 @@ import 'package:pla_pembaca_layar/models/reader_settings.dart';
 import 'package:pla_pembaca_layar/screens/action_detail_screens.dart';
 import 'package:pla_pembaca_layar/screens/content_detail_screens.dart';
 import 'package:pla_pembaca_layar/screens/feedback_detail_screens.dart';
-import 'package:pla_pembaca_layar/screens/gestures_screen.dart';
 import 'package:pla_pembaca_layar/screens/settings_apply.dart';
-import 'package:pla_pembaca_layar/screens/suara_screen.dart';
-import 'package:pla_pembaca_layar/services/reader_channel.dart';
 import 'package:pla_pembaca_layar/widgets/jieshuo_list.dart';
 
 

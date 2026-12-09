@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:pla_pembaca_layar/models/reader_settings.dart';
 import 'package:pla_pembaca_layar/screens/settings_apply.dart';
-import 'package:pla_pembaca_layar/services/reader_channel.dart';
 import 'package:pla_pembaca_layar/widgets/jieshuo_list.dart';
 
 
