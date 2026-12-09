@@ -67,8 +67,10 @@ jobs:
           APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
           CERT=$("$APKSIGNER" verify --print-certs build/app/outputs/flutter-apk/app-release.apk | grep -i "SHA-256" | head -1)
           echo "$CERT"
-          EXPECTED="3C:F4:FF:F1:73:AF:5E:17:D9:F3:18:F3:B8:71:E0:56:22:7B:A1:CA:BA:54:3F:EF:25:E7:A3:51:E1:13:C2:8F"
-          if ! echo "$CERT" | grep -qi "$EXPECTED"; then
+          # apksigner mencetak digest tanpa titik dua; samakan bentuknya.
+          CERT_NORM=$(echo "$CERT" | tr -d ' :' | tr 'a-f' 'A-F')
+          EXPECTED="3CF4FFF173AF5E17D9F318F3B871E056227BA1CABA543FEF25E7A351E113C28F"
+          if ! echo "$CERT_NORM" | grep -q "$EXPECTED"; then
             echo "::error::Sidik jari APK tidak sama dengan kunci PLA."
             exit 1
           fi
