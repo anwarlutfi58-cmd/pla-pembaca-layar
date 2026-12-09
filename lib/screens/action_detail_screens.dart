@@ -216,7 +216,7 @@ class _DefaultGesturesScreenState extends State<DefaultGesturesScreen> {
     } on PlatformException {
       translateReady = false;
     }
-    if (!context.mounted) {
+    if (!mounted) {
       return;
     }
     final Set<int>? next = await _showMultiChoiceDialog(
