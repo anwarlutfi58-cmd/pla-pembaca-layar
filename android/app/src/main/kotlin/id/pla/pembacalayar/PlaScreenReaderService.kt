@@ -1539,6 +1539,7 @@ class PlaScreenReaderService : AccessibilityService() {
             return
         }
         val clean = Features3.withCount(
+            features3,
             Menu200.processText(
                 Features3.processText(
                     applyDictionaryAndFilter(filterEmoji(text)),
@@ -1546,7 +1547,6 @@ class PlaScreenReaderService : AccessibilityService() {
                 ),
                 menu200,
             ),
-            features3,
         )
         if (clean.isNotBlank()) {
             lastSpokenText = clean
