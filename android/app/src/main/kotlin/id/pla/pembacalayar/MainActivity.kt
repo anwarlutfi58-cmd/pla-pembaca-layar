@@ -30,6 +30,7 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        handleActionIntent(intent)
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             channelName,
@@ -246,6 +247,94 @@ class MainActivity : FlutterActivity() {
                     PlaScreenReaderService.previewCustomExternal(name)
                     result.success(null)
                 }
+                "getClipHistory" -> {
+                    val raw = prefs().getString("clip_history", "") ?: ""
+                    result.success(
+                        id.pla.pembacalayar.ClipboardHistory.decode(raw),
+                    )
+                }
+                "deleteClipItem" -> {
+                    val idx = call.argument<Int>("index") ?: -1
+                    val raw = prefs().getString("clip_history", "") ?: ""
+                    val cur = id.pla.pembacalayar.ClipboardHistory
+                        .decode(raw)
+                    val next = id.pla.pembacalayar.ClipboardHistory
+                        .removeAt(cur, idx)
+                    prefs().edit().putString(
+                        "clip_history",
+                        id.pla.pembacalayar.ClipboardHistory.encode(next),
+                    ).apply()
+                    result.success(null)
+                }
+                "clearClipHistory" -> {
+                    prefs().edit().putString("clip_history", "").apply()
+                    result.success(null)
+                }
+                "copyClipItem" -> {
+                    val idx = call.argument<Int>("index") ?: -1
+                    val raw = prefs().getString("clip_history", "") ?: ""
+                    val cur = id.pla.pembacalayar.ClipboardHistory
+                        .decode(raw)
+                    val text = cur.getOrNull(idx)
+                    if (text != null) {
+                        val cm = getSystemService(
+                            Context.CLIPBOARD_SERVICE,
+                        ) as android.content.ClipboardManager
+                        cm.setPrimaryClip(
+                            android.content.ClipData.newPlainText(
+                                "PLA", text,
+                            ),
+                        )
+                        val next = id.pla.pembacalayar.ClipboardHistory
+                            .moveToTop(cur, idx)
+                        prefs().edit().putString(
+                            "clip_history",
+                            id.pla.pembacalayar.ClipboardHistory
+                                .encode(next),
+                        ).apply()
+                    }
+                    result.success(text != null)
+                }
+                "clearCustomSounds" -> {
+                    try {
+                        val dir = java.io.File(filesDir, "custom_sounds")
+                        dir.listFiles()?.forEach { it.delete() }
+                    } catch (_: Exception) {
+                    }
+                    result.success(null)
+                }
+                "setOverlay" -> {
+                    val value = call.argument<Boolean>("enabled") ?: false
+                    saveBoolean("overlay_enabled", value)
+                    PlaScreenReaderService.setOverlayExternal(value)
+                    result.success(null)
+                }
+                "startVoiceAssistant" -> {
+                    PlaScreenReaderService.startVoiceAssistantExternal()
+                    result.success(null)
+                }
+                "ocrPickImage" -> {
+                    ocrPickImage(result)
+                }
+                "aiTest" -> {
+                    aiTest(call, result)
+                }
+                "scheduleTask" -> {
+                    scheduleTask(call, result)
+                }
+                "listTasks" -> {
+                    result.success(loadTasks())
+                }
+                "cancelTask" -> {
+                    cancelTask(call.argument<Int>("id") ?: -1)
+                    result.success(null)
+                }
+                "backupExport" -> {
+                    backupExport(result)
+                }
+                "backupImport" -> {
+                    backupImport(result)
+                }
                 "importSound" -> {
                     val ev = call.argument<String>("name") ?: ""
                     importSoundForEvent(ev, result)
@@ -381,6 +470,311 @@ class MainActivity : FlutterActivity() {
 
     private var pendingMicResult: MethodChannel.Result? = null
     private var pendingImportResult: MethodChannel.Result? = null
+    private var pendingOcrResult: MethodChannel.Result? = null
+    private var pendingBackupExportResult: MethodChannel.Result? = null
+    private var pendingBackupImportResult: MethodChannel.Result? = null
+    private val ocrRequestCode = 7202
+    private val backupExportRequestCode = 7203
+    private val backupImportRequestCode = 7204
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleActionIntent(intent)
+    }
+
+    private fun handleActionIntent(intent: Intent?) {
+        if (intent?.getStringExtra("pla_action") == "ocr") {
+            ocrPickImage(null)
+        }
+    }
+
+    /** OCR: pilih gambar, kenali teksnya dengan ML Kit di perangkat,
+     * kembalikan teks (dan ucapkan lewat layanan bila berjalan). */
+    private fun ocrPickImage(result: MethodChannel.Result?) {
+        pendingOcrResult = result
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "image/*"
+        }
+        try {
+            startActivityForResult(intent, ocrRequestCode)
+        } catch (_: Exception) {
+            pendingOcrResult = null
+            result?.success(null)
+        }
+    }
+
+    private fun runOcr(uri: Uri) {
+        val result = pendingOcrResult
+        pendingOcrResult = null
+        try {
+            val image = com.google.mlkit.vision.common.InputImage
+                .fromFilePath(this, uri)
+            val recognizer = com.google.mlkit.vision.text.TextRecognition
+                .getClient(
+                    com.google.mlkit.vision.text.latin
+                        .TextRecognizerOptions.DEFAULT_OPTIONS,
+                )
+            recognizer.process(image)
+                .addOnSuccessListener { visionText ->
+                    val text = visionText.text
+                    if (text.isNotBlank()) {
+                        PlaScreenReaderService.speakExternal(text)
+                    }
+                    result?.success(text)
+                }
+                .addOnFailureListener {
+                    result?.success(null)
+                }
+        } catch (_: Exception) {
+            result?.success(null)
+        }
+    }
+
+    /** Uji model AI: kirim satu pesan ke endpoint OpenAI-compatible
+     * yang diatur pengguna (URL + kunci + model disimpan di prefs). */
+    private fun aiTest(call: io.flutter.plugin.common.MethodCall,
+        result: MethodChannel.Result) {
+        val endpoint = call.argument<String>("endpoint") ?: ""
+        val apiKey = call.argument<String>("apiKey") ?: ""
+        val model = call.argument<String>("model") ?: ""
+        val prompt = call.argument<String>("prompt") ?: "Halo"
+        if (endpoint.isBlank() || model.isBlank()) {
+            result.success("Endpoint dan model harus diisi dulu.")
+            return
+        }
+        Thread {
+            var reply = ""
+            try {
+                val url = java.net.URL(endpoint)
+                val conn = url.openConnection()
+                    as java.net.HttpURLConnection
+                conn.requestMethod = "POST"
+                conn.doOutput = true
+                conn.connectTimeout = 15000
+                conn.readTimeout = 30000
+                conn.setRequestProperty("Content-Type", "application/json")
+                if (apiKey.isNotBlank()) {
+                    conn.setRequestProperty(
+                        "Authorization", "Bearer $apiKey",
+                    )
+                }
+                val body = org.json.JSONObject().apply {
+                    put("model", model)
+                    put(
+                        "messages",
+                        org.json.JSONArray().put(
+                            org.json.JSONObject()
+                                .put("role", "user")
+                                .put("content", prompt),
+                        ),
+                    )
+                }.toString()
+                conn.outputStream.use {
+                    it.write(body.toByteArray(Charsets.UTF_8))
+                }
+                val code = conn.responseCode
+                val stream = if (code in 200..299) {
+                    conn.inputStream
+                } else {
+                    conn.errorStream
+                }
+                val text = stream?.bufferedReader()?.readText() ?: ""
+                if (code in 200..299) {
+                    val json = org.json.JSONObject(text)
+                    reply = json.getJSONArray("choices")
+                        .getJSONObject(0)
+                        .getJSONObject("message")
+                        .optString("content", "")
+                    if (reply.isBlank()) {
+                        reply = "Jawaban kosong dari model."
+                    }
+                } else {
+                    reply = "Gagal: HTTP $code"
+                }
+            } catch (e: Exception) {
+                reply = "Gagal: ${e.message}"
+            }
+            Handler(Looper.getMainLooper()).post {
+                result.success(reply)
+            }
+        }.start()
+    }
+
+    // ---------------- Jadwal tugas (AlarmManager) ----------------
+
+    private fun loadTasks(): List<Map<String, Any>> {
+        val raw = prefs().getString("tasks_json", "[]") ?: "[]"
+        val out = mutableListOf<Map<String, Any>>()
+        try {
+            val arr = org.json.JSONArray(raw)
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                out.add(
+                    mapOf(
+                        "id" to o.optInt("id"),
+                        "text" to o.optString("text"),
+                        "at" to o.optLong("at"),
+                    ),
+                )
+            }
+        } catch (_: Exception) {
+        }
+        return out
+    }
+
+    private fun saveTasks(tasks: List<Map<String, Any>>) {
+        val arr = org.json.JSONArray()
+        for (t in tasks) {
+            arr.put(
+                org.json.JSONObject()
+                    .put("id", t["id"])
+                    .put("text", t["text"])
+                    .put("at", t["at"]),
+            )
+        }
+        prefs().edit().putString("tasks_json", arr.toString()).apply()
+    }
+
+    private fun taskPendingIntent(id: Int, text: String):
+        android.app.PendingIntent {
+        val intent = Intent(
+            this,
+            id.pla.pembacalayar.PlaTaskReceiver::class.java,
+        ).apply {
+            putExtra("task_text", text)
+        }
+        return android.app.PendingIntent.getBroadcast(
+            this, id, intent,
+            android.app.PendingIntent.FLAG_UPDATE_CURRENT or
+                android.app.PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+
+    private fun scheduleTask(
+        call: io.flutter.plugin.common.MethodCall,
+        result: MethodChannel.Result,
+    ) {
+        val text = call.argument<String>("text") ?: ""
+        val at = (call.argument<Number>("at")?.toLong()) ?: 0L
+        if (text.isBlank() || at <= System.currentTimeMillis()) {
+            result.success(false)
+            return
+        }
+        val id = (System.currentTimeMillis() % 100000000).toInt()
+        val alarm = getSystemService(Context.ALARM_SERVICE)
+            as android.app.AlarmManager
+        try {
+            alarm.setExactAndAllowWhileIdle(
+                android.app.AlarmManager.RTC_WAKEUP,
+                at,
+                taskPendingIntent(id, text),
+            )
+        } catch (_: Exception) {
+            try {
+                alarm.setAndAllowWhileIdle(
+                    android.app.AlarmManager.RTC_WAKEUP,
+                    at,
+                    taskPendingIntent(id, text),
+                )
+            } catch (_: Exception) {
+                result.success(false)
+                return
+            }
+        }
+        val tasks = loadTasks().toMutableList()
+        tasks.add(mapOf("id" to id, "text" to text, "at" to at))
+        saveTasks(tasks)
+        result.success(true)
+    }
+
+    private fun cancelTask(id: Int) {
+        val tasks = loadTasks().toMutableList()
+        val task = tasks.firstOrNull { it["id"] == id } ?: return
+        val alarm = getSystemService(Context.ALARM_SERVICE)
+            as android.app.AlarmManager
+        try {
+            alarm.cancel(taskPendingIntent(id, task["text"] as String))
+        } catch (_: Exception) {
+        }
+        tasks.remove(task)
+        saveTasks(tasks)
+    }
+
+    // ---------------- Pencadangan berkas (JSON) ----------------
+
+    private fun backupExport(result: MethodChannel.Result) {
+        pendingBackupExportResult = result
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/json"
+            putExtra(Intent.EXTRA_TITLE, "pla-pembaca-layar.json")
+        }
+        try {
+            startActivityForResult(intent, backupExportRequestCode)
+        } catch (_: Exception) {
+            pendingBackupExportResult = null
+            result.success(false)
+        }
+    }
+
+    private fun backupImport(result: MethodChannel.Result) {
+        pendingBackupImportResult = result
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/json"
+        }
+        try {
+            startActivityForResult(intent, backupImportRequestCode)
+        } catch (_: Exception) {
+            pendingBackupImportResult = null
+            result.success(false)
+        }
+    }
+
+    private fun writeBackup(uri: Uri) {
+        val result = pendingBackupExportResult
+        pendingBackupExportResult = null
+        try {
+            val all = prefs().all
+            val json = org.json.JSONObject()
+            for ((k, v) in all) {
+                json.put(k, v)
+            }
+            contentResolver.openOutputStream(uri)?.use {
+                it.write(json.toString().toByteArray(Charsets.UTF_8))
+            }
+            result?.success(true)
+        } catch (_: Exception) {
+            result?.success(false)
+        }
+    }
+
+    private fun readBackup(uri: Uri) {
+        val result = pendingBackupImportResult
+        pendingBackupImportResult = null
+        try {
+            val text = contentResolver.openInputStream(uri)
+                ?.bufferedReader()?.readText() ?: ""
+            val json = org.json.JSONObject(text)
+            val editor = prefs().edit()
+            val keys = json.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                when (val v = json.get(k)) {
+                    is Boolean -> editor.putBoolean(k, v)
+                    is Int -> editor.putInt(k, v)
+                    is Long -> editor.putLong(k, v)
+                    is Double -> editor.putFloat(k, v.toFloat())
+                    is String -> editor.putString(k, v)
+                }
+            }
+            editor.apply()
+            result?.success(true)
+        } catch (_: Exception) {
+            result?.success(false)
+        }
+    }
     private var pendingImportEvent: String = ""
     private val importRequestCode = 7201
 
@@ -417,6 +811,36 @@ class MainActivity : FlutterActivity() {
         data: Intent?,
     ) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == ocrRequestCode) {
+            val uri = data?.data
+            if (resultCode == RESULT_OK && uri != null) {
+                runOcr(uri)
+            } else {
+                pendingOcrResult?.success(null)
+                pendingOcrResult = null
+            }
+            return
+        }
+        if (requestCode == backupExportRequestCode) {
+            val uri = data?.data
+            if (resultCode == RESULT_OK && uri != null) {
+                writeBackup(uri)
+            } else {
+                pendingBackupExportResult?.success(false)
+                pendingBackupExportResult = null
+            }
+            return
+        }
+        if (requestCode == backupImportRequestCode) {
+            val uri = data?.data
+            if (resultCode == RESULT_OK && uri != null) {
+                readBackup(uri)
+            } else {
+                pendingBackupImportResult?.success(false)
+                pendingBackupImportResult = null
+            }
+            return
+        }
         if (requestCode != importRequestCode) {
             return
         }

@@ -34,7 +34,12 @@ class SoundRegistry {
   SoundChoice('lonceng', 'Lonceng'),
   SoundChoice('gangsa', 'Gangsa'),
   SoundChoice('talempong', 'Talempong'),
-  SoundChoice('sasando', 'Sasando')
+  SoundChoice('sasando', 'Sasando'),
+  SoundChoice('bedug', 'Bedug'),
+  SoundChoice('rebana', 'Rebana'),
+  SoundChoice('kentongan', 'Kentongan'),
+  SoundChoice('kolintang', 'Kolintang'),
+  SoundChoice('tifa', 'Tifa')
   ];
 
   static List<String> get ids =>

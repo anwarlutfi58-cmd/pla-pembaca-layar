@@ -54,3 +54,15 @@ class PlaRestartReceiver : BroadcastReceiver() {
         )
     }
 }
+
+/**
+ * Penerima alarm jadwal tugas: saat waktunya tiba, tampilkan
+ * notifikasi tugas dan ucapkan lewat layanan bila sedang berjalan.
+ */
+class PlaTaskReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val text = intent.getStringExtra("task_text") ?: return
+        PlaNotif.alert(context, "Jadwal tugas", text)
+        PlaScreenReaderService.speakExternal("Jadwal tugas. $text")
+    }
+}

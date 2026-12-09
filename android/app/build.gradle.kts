@@ -9,6 +9,7 @@ dependencies {
     // model bahasa diunduh per bahasa saat pengguna memilihnya, lalu
     // terjemahan jalan offline tanpa internet dan tanpa server cloud.
     implementation("com.google.mlkit:translate:17.0.3")
+    implementation("com.google.mlkit:text-recognition:16.0.0")
     testImplementation("junit:junit:4.13.2")
 }
 

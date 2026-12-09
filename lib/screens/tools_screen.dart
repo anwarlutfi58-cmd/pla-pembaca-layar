@@ -88,6 +88,56 @@ class ToolsScreen extends StatelessWidget {
             'Perintah Beranda gagal karena layanan belum aktif.',
           ),
         ),
+        JieshuoRow(
+          title: 'Riwayat papan klip',
+          subtitle: 'Semua salinan yang terkumpul.',
+          onTap: () {
+            Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (BuildContext context) =>
+                    const ClipboardHistoryScreen(),
+              ),
+            );
+          },
+        ),
+        FutureBuilder<SharedPreferences>(
+          future: SharedPreferences.getInstance(),
+          builder: (BuildContext context,
+              AsyncSnapshot<SharedPreferences> snap) {
+            final SharedPreferences? prefs = snap.data;
+            if (prefs == null) {
+              return const SizedBox.shrink();
+            }
+            return Column(
+              children: <Widget>[
+                if (prefs.getBool('plugin_timer') ?? false)
+                  JieshuoRow(
+                    title: 'Pengatur waktu',
+                    onTap: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (BuildContext context) =>
+                              const TimerScreen(),
+                        ),
+                      );
+                    },
+                  ),
+                if (prefs.getBool('plugin_kalkulator') ?? false)
+                  JieshuoRow(
+                    title: 'Kalkulator',
+                    onTap: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (BuildContext context) =>
+                              const KalkulatorScreen(),
+                        ),
+                      );
+                    },
+                  ),
+              ],
+            );
+          },
+        ),
               ],
     );
   }

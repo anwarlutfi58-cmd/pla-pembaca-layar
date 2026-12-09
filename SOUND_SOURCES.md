@@ -218,3 +218,13 @@ Kejadian: up, down, left, right, next, prev, select, longpress, error, back, not
 | talempong | snd_talempong.ogg | 13216 | 1.60 | -16.1 dB | -1.5 dB | 2ab0a797 |
 | sasando | snd_sasando.ogg | 11399 | 1.60 | -14.7 dB | -2.5 dB | a04c1db5 |
 
+
+## Ronde 2 tambahan: 5 suara yang tertunda di ronde 1
+
+- bedug: https://freesound.org/people/redafs/sounds/348004/ - CC BY 4.0 - redafs (rekaman Fahrul, Fortis Record, Juli 2011; berkas 16 detik dipotong ke pukulan pertama 0,40-1,65 detik)
+- rebana: https://freesound.org/people/RoNz/sounds/397942/ - CC BY - RoNz ("Rebana L Gong", satu pukulan rebana 0,72 detik)
+- kentongan: https://commons.wikimedia.org/wiki/File:Satch_Hoyt,_Slit_Drum,_Br%C3%BCcke-Museum_Berlin,_65053.mp3 - CC BY-SA 4.0 - Satch Hoyt / Brücke-Museum Berlin (rekaman slit drum = kentongan; dipotong ke pukulan pertama 0-1,55 detik)
+- kolintang: https://freesound.org/people/DANMITCH3LL/sounds/232003/ - CC BY - DANMITCH3LL ("Xylophone B": rekaman xylophone kayu nada tunggal; kolintang adalah xylophone kayu Minahasa — jalur alternatif karena tidak ditemukan rekaman kolintang tunggal berlisensi terverifikasi; fungsi nada kayu kolintang dicapai dari rekaman alat sekelas ini)
+- tifa: https://freesound.org/people/klemmy/sounds/203350/ - CC BY - klemmy ("121-Djembe-Slap.wav": rekaman drum tangan satu membran; tifa adalah drum tangan satu membran dari Papua/Maluku — jalur alternatif karena tidak ditemukan rekaman tifa tunggal berlisensi terverifikasi; fungsi pukulan drum tangan tifa dicapai dari rekaman alat sekelas ini)
+
+Pencarian luas yang dilakukan untuk kelimanya: Wikimedia Commons (pencarian web + API Commons untuk bedug/beduk/rebana/hadrah/terbang/kentongan/kolintang/kulintang/tifa), Openverse API (agregator Freesound/Jamendo/Commons), archive.org advancedsearch (dengan dan tanpa saringan lisensi), dan pencarian web Freesound. Bedug, rebana, kentongan ketemu rekaman alat aslinya; kolintang dan tifa memakai jalur alternatif alat sekelas di atas.

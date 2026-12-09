@@ -225,6 +225,87 @@ class _AdvancedSettingsScreenState extends State<AdvancedSettingsScreen> {
             _save();
           },
         ),
+        const JieshuoGroupTitle('Alat lanjutan'),
+        JieshuoRow(
+          title: 'Pengaturan menu',
+          onTap: () {
+            Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (BuildContext context) => const MenuPengaturanScreen(),
+              ),
+            );
+          },
+        ),
+        JieshuoRow(
+          title: 'OCR',
+          onTap: () {
+            Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (BuildContext context) => const OcrScreen(),
+              ),
+            );
+          },
+        ),
+        JieshuoRow(
+          title: 'Asisten suara',
+          onTap: () {
+            Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (BuildContext context) => const AsistenScreen(),
+              ),
+            );
+          },
+        ),
+        JieshuoRow(
+          title: 'Model AI',
+          onTap: () {
+            Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (BuildContext context) => const AiModelScreen(),
+              ),
+            );
+          },
+        ),
+        JieshuoRow(
+          title: 'Jadwal tugas',
+          onTap: () {
+            Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (BuildContext context) => const JadwalScreen(),
+              ),
+            );
+          },
+        ),
+        JieshuoRow(
+          title: 'Profil',
+          onTap: () {
+            Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (BuildContext context) => const ProfilScreen(),
+              ),
+            );
+          },
+        ),
+        JieshuoRow(
+          title: 'Kelola data',
+          onTap: () {
+            Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (BuildContext context) => const DataScreen(),
+              ),
+            );
+          },
+        ),
+        JieshuoRow(
+          title: 'Pencadangan dan pemulihan',
+          onTap: () {
+            Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (BuildContext context) => const CadanganScreen(),
+              ),
+            );
+          },
+        ),
       ],
     );
   }

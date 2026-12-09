@@ -18,7 +18,7 @@ object GestureMap {
         "swipe_right_down" to "notifications",
         "swipe_up_left" to "extra_menu",
         "swipe_up_right" to "action_menu",
-        "swipe_down_left" to "copy_text",
+        "swipe_down_left" to "clipboard_menu",
         "swipe_down_right" to "main_menu",
     )
 }

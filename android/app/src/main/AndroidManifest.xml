@@ -88,6 +88,11 @@
             android:name=".PlaRestartReceiver"
             android:exported="false" />
 
+        <!-- Alarm jadwal tugas (AlarmManager). -->
+        <receiver
+            android:name=".PlaTaskReceiver"
+            android:exported="false" />
+
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />

@@ -136,10 +136,11 @@ void main() {
   test('Beranda: daftar persis, unik, tanpa dobel tujuan', () {
     final String home =
         File('lib/screens/home_screen_view.dart').readAsStringSync();
-    final List<String> titles = RegExp(r"_menuRow\(\s*'([^']+)'")
-        .allMatches(home)
-        .map((Match m) => m.group(1)!)
-        .toList();
+    final List<String> titles =
+        RegExp(r"MapEntry<String, VoidCallback>\(\s*'([^']+)'")
+            .allMatches(home)
+            .map((Match m) => m.group(1)!)
+            .toList();
     expect(titles, <String>[
       'Cari',
       'Pengaturan umum',
@@ -149,6 +150,8 @@ void main() {
       'Pengaturan pengucapan konten',
       'Pengaturan notifikasi',
       'Pengaturan lanjutan',
+      'Ekstensi',
+      'Plugin dan peralatan',
       'Unduh fitur tambahan',
       'Pengaturan lainnya',
       'Pengaturan aksesibilitas',
@@ -159,6 +162,94 @@ void main() {
     expect(titles.toSet().length, titles.length);
     // AboutScreen hanya dari satu baris Beranda (Pusat pengguna).
     expect('AboutScreen('.allMatches(home).length, 1);
+  });
+
+  test('gestur L: bawah-kanan menu, bawah-kiri papan klip', () {
+    final String dart =
+        File('lib/models/gesture_theme.dart').readAsStringSync();
+    expect(dart, contains("'swipe_down_right': mainMenu"));
+    expect(dart, contains("'swipe_down_left': clipboardMenu"));
+    final String kotlin = File(
+      'android/app/src/main/kotlin/id/pla/pembacalayar/GestureMap.kt',
+    ).readAsStringSync();
+    expect(kotlin, contains('"swipe_down_right" to "main_menu"'));
+    expect(kotlin, contains('"swipe_down_left" to "clipboard_menu"'));
+  });
+
+  test('menu L dibangun dari konfigurasi tersimpan', () {
+    final String svc = File(
+      'android/app/src/main/kotlin/id/pla/pembacalayar/'
+      'PlaScreenReaderService.kt',
+    ).readAsStringSync();
+    expect(svc, contains('MenuL.buildLabels'));
+    expect(
+      File('android/app/src/main/kotlin/id/pla/pembacalayar/MenuL.kt')
+          .existsSync(),
+      isTrue,
+    );
+    for (final String kind in <String>[
+      'global',
+      'action',
+      'extra',
+      'clipboard',
+    ]) {
+      expect(
+        File('lib/screens/lmenu_' + kind + '_screen.dart').existsSync(),
+        isTrue,
+        reason: 'layar menu L hilang: ' + kind,
+      );
+    }
+  });
+
+  test('riwayat papan klip: penyimpanan, layar, saluran', () {
+    final String svc = File(
+      'android/app/src/main/kotlin/id/pla/pembacalayar/'
+      'PlaScreenReaderService.kt',
+    ).readAsStringSync();
+    expect(svc, contains('ClipboardHistory.add'));
+    expect(svc, contains('clip_history'));
+    expect(
+      File('lib/screens/clipboard_history_screen.dart').existsSync(),
+      isTrue,
+    );
+    final String channel =
+        File('lib/services/reader_channel.dart').readAsStringSync();
+    expect(channel, contains('getClipHistory'));
+    expect(channel, contains('deleteClipItem'));
+    expect(channel, contains('clearClipHistory'));
+  });
+
+  test('fitur lanjutan nyata: OCR, AI, jadwal, cadangan, overlay', () {
+    final String main = File(
+      'android/app/src/main/kotlin/id/pla/pembacalayar/MainActivity.kt',
+    ).readAsStringSync();
+    expect(main, contains('TextRecognition'));
+    expect(main, contains('aiTest'));
+    expect(main, contains('setExactAndAllowWhileIdle'));
+    expect(main, contains('ACTION_CREATE_DOCUMENT'));
+    final String svc = File(
+      'android/app/src/main/kotlin/id/pla/pembacalayar/'
+      'PlaScreenReaderService.kt',
+    ).readAsStringSync();
+    expect(svc, contains('TYPE_ACCESSIBILITY_OVERLAY'));
+    expect(svc, contains('executeVoiceCommand'));
+    for (final String f in <String>[
+      'ocr_screen.dart',
+      'asisten_screen.dart',
+      'ai_model_screen.dart',
+      'jadwal_screen.dart',
+      'profil_screen.dart',
+      'data_screen.dart',
+      'cadangan_screen.dart',
+      'menu_pengaturan_screen.dart',
+      'menu_utama_screen.dart',
+      'ekstensi_screen.dart',
+      'timer_screen.dart',
+      'kalkulator_screen.dart',
+    ]) {
+      expect(File('lib/screens/' + f).existsSync(), isTrue,
+          reason: 'layar hilang: ' + f);
+    }
   });
 
   test('tidak ada dua baris satu layar ke tujuan yang sama', () {

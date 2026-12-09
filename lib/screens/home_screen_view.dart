@@ -16,13 +16,15 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen>
     with WidgetsBindingObserver {
-  bool _serviceEnabled = false;
+  List<String>? _visibleTitles;
+  int _homeColumns = 1;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _refreshStatus();
+    _loadHomeConfig();
   }
 
   @override
@@ -39,40 +41,45 @@ class _HomeScreenState extends State<HomeScreen>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _refreshStatus();
+      _loadHomeConfig();
     }
   }
 
   Future<void> _refreshStatus() async {
     bool enabled = false;
-    bool batteryExempt = false;
-    bool foregroundActive = false;
     bool nativeReading = false;
     try {
       enabled = await ReaderChannel.isServiceEnabled();
-      batteryExempt = await ReaderChannel.isBatteryExemptionGranted();
       final Map<String, dynamic> status = await ReaderChannel.getStatus();
-      foregroundActive = status['foregroundActive'] as bool? ?? false;
       nativeReading = status['reading'] as bool? ?? false;
     } on PlatformException {
       enabled = false;
     }
     // Layanan yang baru dinyalakan langsung membaca (otomatis aktif
-    // di native). Samakan tombol di aplikasi supaya tidak tertinggal:
-    // bila layanan membaca tapi pengaturan aplikasi masih "mati",
-    // perbarui pengaturan aplikasi.
+    // di native). Samakan keadaan aplikasi supaya tidak tertinggal.
+    // Status tidak ditampilkan sebagai teks di Beranda.
     if (enabled && nativeReading && !widget.settings.readingEnabled) {
       widget.settings.readingEnabled = true;
       await widget.settings.save();
     }
+  }
+
+  /// Kastumisasi menu utama + multi-kolom dari Pengaturan menu.
+  Future<void> _loadHomeConfig() async {
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    List<String>? visible;
+    final String raw = prefs.getString('home_menu_config') ?? '';
+    try {
+      final dynamic decoded = jsonDecode(raw);
+      if (decoded is List && decoded.isNotEmpty) {
+        visible = decoded.map((dynamic e) => e.toString()).toList();
+      }
+    } catch (_) {}
     if (mounted) {
       setState(() {
-        _serviceEnabled = enabled;
+        _visibleTitles = visible;
+        _homeColumns = prefs.getInt('home_columns') ?? 1;
       });
-    }
-    // batteryExempt/foregroundActive hanya dibaca untuk menyamakan
-    // keadaan membaca; tidak ditampilkan sebagai teks status.
-    if (batteryExempt || foregroundActive) {
-      // (disengaja kosong: tidak ada tampilan status di Beranda.)
     }
   }
 
@@ -83,7 +90,6 @@ class _HomeScreenState extends State<HomeScreen>
       // Abaikan: pengguna bisa membuka Pengaturan sendiri.
     }
   }
-
 
   void _open(Widget screen) {
     Navigator.of(context).push(
@@ -103,8 +109,152 @@ class _HomeScreenState extends State<HomeScreen>
     );
   }
 
+  /// Semua menu Beranda (urutan bawaan resmi).
+  List<MapEntry<String, VoidCallback>> _allEntries() {
+    final ReaderSettings settings = widget.settings;
+    final Future<void> Function() changed = widget.onSettingsChanged;
+    return <MapEntry<String, VoidCallback>>[
+      MapEntry<String, VoidCallback>(
+        'Cari',
+        () => _open(
+          MenuSearchScreen(
+            settings: settings,
+            onSettingsChanged: changed,
+          ),
+        ),
+      ),
+      MapEntry<String, VoidCallback>(
+        'Pengaturan umum',
+        () => _open(
+          GeneralSettingsScreen(
+            settings: settings,
+            onSettingsChanged: changed,
+          ),
+        ),
+      ),
+      MapEntry<String, VoidCallback>(
+        'Pengaturan teks ke ucapan',
+        () => _open(
+          TtsSettingsScreen(
+            settings: settings,
+            onSettingsChanged: changed,
+          ),
+        ),
+      ),
+      MapEntry<String, VoidCallback>(
+        'Pengaturan umpan balik',
+        () => _open(
+          FeedbackSettingsScreen(
+            settings: settings,
+            onSettingsChanged: changed,
+          ),
+        ),
+      ),
+      MapEntry<String, VoidCallback>(
+        'Pengaturan tindakan',
+        () => _open(
+          ActionsSettingsScreen(
+            settings: settings,
+            onSettingsChanged: changed,
+          ),
+        ),
+      ),
+      MapEntry<String, VoidCallback>(
+        'Pengaturan pengucapan konten',
+        () => _open(
+          ContentSettingsScreen(
+            settings: settings,
+            onSettingsChanged: changed,
+          ),
+        ),
+      ),
+      MapEntry<String, VoidCallback>(
+        'Pengaturan notifikasi',
+        () => _open(
+          NotificationSettingsScreen(
+            settings: settings,
+            onSettingsChanged: changed,
+          ),
+        ),
+      ),
+      MapEntry<String, VoidCallback>(
+        'Pengaturan lanjutan',
+        () => _open(
+          AdvancedSettingsScreen(
+            settings: settings,
+            onSettingsChanged: changed,
+          ),
+        ),
+      ),
+      MapEntry<String, VoidCallback>(
+        'Ekstensi',
+        () => _open(const EkstensiScreen()),
+      ),
+      MapEntry<String, VoidCallback>(
+        'Plugin dan peralatan',
+        () => _open(ToolsScreen(settings: settings)),
+      ),
+      MapEntry<String, VoidCallback>(
+        'Unduh fitur tambahan',
+        () => _open(const TranslationScreen()),
+      ),
+      MapEntry<String, VoidCallback>(
+        'Pengaturan lainnya',
+        () => _open(
+          OtherSettingsScreen(
+            settings: settings,
+            onSettingsChanged: changed,
+          ),
+        ),
+      ),
+      MapEntry<String, VoidCallback>(
+        'Pengaturan aksesibilitas',
+        _openAccessibilitySettings,
+      ),
+      MapEntry<String, VoidCallback>(
+        'Pusat pengguna',
+        () => _open(
+          AboutScreen(
+            settings: settings,
+            onSettingsChanged: changed,
+          ),
+        ),
+      ),
+      MapEntry<String, VoidCallback>(
+        'Ekstra',
+        () => _open(
+          Menu200ListScreen(
+            settings: settings,
+            onSettingsChanged: changed,
+          ),
+        ),
+      ),
+      MapEntry<String, VoidCallback>(
+        'Bantuan dan umpan balik',
+        () => _open(const HelpScreen()),
+      ),
+    ];
+  }
+
+  List<MapEntry<String, VoidCallback>> _entries() {
+    final List<MapEntry<String, VoidCallback>> all = _allEntries();
+    final List<String>? visible = _visibleTitles;
+    if (visible == null) {
+      return all;
+    }
+    final Map<String, MapEntry<String, VoidCallback>> byTitle =
+        <String, MapEntry<String, VoidCallback>>{
+      for (final MapEntry<String, VoidCallback> e in all) e.key: e,
+    };
+    return <MapEntry<String, VoidCallback>>[
+      for (final String t in visible)
+        if (byTitle.containsKey(t)) byTitle[t]!,
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
+    final List<MapEntry<String, VoidCallback>> entries = _entries();
     return Scaffold(
       appBar: AppBar(
         automaticallyImplyLeading: false,
@@ -126,150 +276,25 @@ class _HomeScreenState extends State<HomeScreen>
           ],
         ),
       ),
-      body: ListView.separated(
-        padding: const EdgeInsets.only(bottom: 24),
-        itemCount: _menuCount,
-        separatorBuilder: (BuildContext context, int index) =>
-            const Divider(height: 1),
-        itemBuilder: (BuildContext context, int index) {
-          return _menuItem(index);
-        },
-      ),
+      body: _homeColumns == 2
+          ? GridView.count(
+              crossAxisCount: 2,
+              childAspectRatio: 2.4,
+              children: <Widget>[
+                for (final MapEntry<String, VoidCallback> e in entries)
+                  _menuRow(e.key, e.value),
+              ],
+            )
+          : ListView.separated(
+              padding: const EdgeInsets.only(bottom: 24),
+              itemCount: entries.length,
+              separatorBuilder: (BuildContext context, int index) =>
+                  const Divider(height: 1),
+              itemBuilder: (BuildContext context, int index) {
+                final MapEntry<String, VoidCallback> e = entries[index];
+                return _menuRow(e.key, e.value);
+              },
+            ),
     );
-  }
-
-  static const int _menuCount = 14; // 14 menu, tanpa kartu status.
-
-  Widget _menuItem(int index) {
-    final ReaderSettings settings = widget.settings;
-    switch (index) {
-      case 0:
-        return _menuRow(
-          'Cari',
-          () => _open(
-            MenuSearchScreen(
-              settings: settings,
-              onSettingsChanged: widget.onSettingsChanged,
-            ),
-          ),
-        );
-      case 1:
-        return _menuRow(
-          'Pengaturan umum',
-          () => _open(
-            GeneralSettingsScreen(
-              settings: settings,
-              onSettingsChanged: widget.onSettingsChanged,
-            ),
-          ),
-        );
-      case 2:
-        return _menuRow(
-          'Pengaturan teks ke ucapan',
-          () => _open(
-            TtsSettingsScreen(
-              settings: settings,
-              onSettingsChanged: widget.onSettingsChanged,
-            ),
-          ),
-        );
-      case 3:
-        return _menuRow(
-          'Pengaturan umpan balik',
-          () => _open(
-            FeedbackSettingsScreen(
-              settings: settings,
-              onSettingsChanged: widget.onSettingsChanged,
-            ),
-          ),
-        );
-      case 4:
-        return _menuRow(
-          'Pengaturan tindakan',
-          () => _open(
-            ActionsSettingsScreen(
-              settings: settings,
-              onSettingsChanged: widget.onSettingsChanged,
-            ),
-          ),
-        );
-      case 5:
-        return _menuRow(
-          'Pengaturan pengucapan konten',
-          () => _open(
-            ContentSettingsScreen(
-              settings: settings,
-              onSettingsChanged: widget.onSettingsChanged,
-            ),
-          ),
-        );
-      case 6:
-        return _menuRow(
-          'Pengaturan notifikasi',
-          () => _open(
-            NotificationSettingsScreen(
-              settings: settings,
-              onSettingsChanged: widget.onSettingsChanged,
-            ),
-          ),
-        );
-      case 7:
-        return _menuRow(
-          'Pengaturan lanjutan',
-          () => _open(
-            AdvancedSettingsScreen(
-              settings: settings,
-              onSettingsChanged: widget.onSettingsChanged,
-            ),
-          ),
-        );
-      case 8:
-        return _menuRow(
-          'Unduh fitur tambahan',
-          () => _open(
-            const TranslationScreen(),
-          ),
-        );
-      case 9:
-        return _menuRow(
-          'Pengaturan lainnya',
-          () => _open(
-            OtherSettingsScreen(
-              settings: settings,
-              onSettingsChanged: widget.onSettingsChanged,
-            ),
-          ),
-        );
-      case 10:
-        return _menuRow(
-          'Pengaturan aksesibilitas',
-          _openAccessibilitySettings,
-        );
-      case 11:
-        return _menuRow(
-          'Pusat pengguna',
-          () => _open(
-            AboutScreen(
-              settings: settings,
-              onSettingsChanged: widget.onSettingsChanged,
-            ),
-          ),
-        );
-      case 12:
-        return _menuRow(
-          'Ekstra',
-          () => _open(
-            Menu200ListScreen(
-              settings: settings,
-              onSettingsChanged: widget.onSettingsChanged,
-            ),
-          ),
-        );
-      default:
-        return _menuRow(
-          'Bantuan dan umpan balik',
-          () => _open(const HelpScreen()),
-        );
-    }
   }
 }

@@ -177,7 +177,7 @@ object Menu200 {
         "m200_g_swipe_right_down" to "notifications",
         "m200_g_swipe_up_left" to "extra_menu",
         "m200_g_swipe_up_right" to "action_menu",
-        "m200_g_swipe_down_left" to "copy_text",
+        "m200_g_swipe_down_left" to "clipboard_menu",
         "m200_g_swipe_down_right" to "main_menu",
         "m200_g_double_tap" to "click",
         "m200_group_gamelan" to "gamelan",

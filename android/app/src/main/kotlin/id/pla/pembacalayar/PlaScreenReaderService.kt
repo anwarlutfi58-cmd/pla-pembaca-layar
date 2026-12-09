@@ -189,6 +189,14 @@ class PlaScreenReaderService : AccessibilityService() {
             instance?.playCustomSound(event)
         }
 
+        fun setOverlayExternal(enabled: Boolean) {
+            instance?.setOverlayEnabled(enabled)
+        }
+
+        fun startVoiceAssistantExternal() {
+            instance?.startVoiceAssistant()
+        }
+
         fun dpadExternal(direction: String) {
             val service = instance ?: return
             when (direction) {
@@ -352,6 +360,11 @@ class PlaScreenReaderService : AccessibilityService() {
     // berarti memakai tema bawaan.
     private var gestureTheme: Map<String, String> = emptyMap()
     private var menu200: Map<String, Any> = emptyMap()
+    private var clipHistory: List<String> = emptyList()
+    private var menuClipSnapshot: List<String> = emptyList()
+    private var showFocusActions = false
+    private var expandedFunctions = false
+    private var overlayView: android.view.View? = null
     private var powerReceiver: BroadcastReceiver? = null
     private var mediaPlayer: MediaPlayer? = null
 
@@ -960,6 +973,11 @@ class PlaScreenReaderService : AccessibilityService() {
         )
         focusContentMode = prefs.getInt("focus_content_mode", 0)
         menu200 = Menu200.load(prefs)
+        clipHistory = ClipboardHistory.decode(
+            prefs.getString(ClipboardHistory.PREF_KEY, "") ?: "",
+        )
+        showFocusActions = prefs.getBoolean("focus_actions_show", false)
+        expandedFunctions = prefs.getBoolean("expanded_functions", false)
         vibrationPatternMove = prefs.getInt("vib_pattern_move", 0)
         vibrationPatternActivate = prefs.getInt("vib_pattern_activate", 1)
         vibrationPatternBack = prefs.getInt("vib_pattern_back", 0)
@@ -1398,32 +1416,9 @@ class PlaScreenReaderService : AccessibilityService() {
     /** Terapkan kamus pengucapan (kata -> dibaca sebagai) dan saring
      * kata yang diblokir (diganti "disensor"). */
     private fun applyDictionaryAndFilter(text: String): String {
-        var out = text
-        for ((word, spoken) in dictionary) {
-            if (word.isBlank() || spoken.isBlank()) {
-                continue
-            }
-            try {
-                out = out.replace(
-                    Regex("(?i)\\b${Regex.escape(word)}\\b"),
-                    spoken,
-                )
-            } catch (_: Exception) {
-            }
-        }
-        for (word in filterWords) {
-            if (word.isBlank()) {
-                continue
-            }
-            try {
-                out = out.replace(
-                    Regex("(?i)\\b${Regex.escape(word)}\\b"),
-                    "disensor",
-                )
-            } catch (_: Exception) {
-            }
-        }
-        return out
+        return ServiceText.applyDictionaryAndFilter(
+            text, dictionary, filterWords,
+        )
     }
 
     /** Saring emoji dari teks sesuai mode pembacaan emoji. */
@@ -2148,91 +2143,12 @@ class PlaScreenReaderService : AccessibilityService() {
         }
     }
 
-    /** Info tambahan elemen dari menu Info ronde 2 (m200_i_*). */
+    /** Info tambahan elemen: didelegasikan ke Menu200Extras. */
     private fun elementExtras200(node: AccessibilityNodeInfo): String {
-        if (menu200.isEmpty()) {
-            return ""
-        }
-        val parts = mutableListOf<String>()
-        fun on(k: String) = Menu200.on(menu200, k)
-        try {
-            if (on("m200_i_position") || on("m200_i_count")) {
-                val idx = synchronized(nodeLock) { nodeList.indexOf(node) }
-                val total = synchronized(nodeLock) { nodeList.size }
-                if (idx >= 0) {
-                    if (on("m200_i_position")) parts.add("Item ${idx + 1}")
-                    if (on("m200_i_count")) parts.add("dari $total")
-                }
-            }
-            if (on("m200_i_role")) {
-                node.className?.toString()?.substringAfterLast(".")
-                    ?.takeIf { it.isNotBlank() }?.let { parts.add(it) }
-            }
-            if (on("m200_i_checked") && node.isCheckable) {
-                parts.add(if (node.isChecked) "dicentang" else "tidak dicentang")
-            }
-            if (on("m200_i_selected")) {
-                parts.add(if (node.isSelected) "terpilih" else "tidak terpilih")
-            }
-            if (on("m200_i_expanded") &&
-                Build.VERSION.SDK_INT >= 30
-            ) {
-                parts.add(if (node.isExpanded) "terbuka" else "tertutup")
-            }
-            if (on("m200_i_enabled")) {
-                parts.add(if (node.isEnabled) "aktif" else "nonaktif")
-            }
-            if (on("m200_i_focused") && node.isFocused) {
-                parts.add("fokus masukan")
-            }
-            if (on("m200_i_clickable") && node.isClickable) {
-                parts.add("bisa diklik")
-            }
-            if (on("m200_i_longclick") && node.isLongClickable) {
-                parts.add("bisa ditekan lama")
-            }
-            if (on("m200_i_scrollable") && node.isScrollable) {
-                parts.add("bisa digulir")
-            }
-            if (on("m200_i_editable") && node.isEditable) {
-                parts.add("bisa ditulis")
-            }
-            if (on("m200_i_password") && node.isPassword) {
-                parts.add("kolom sandi")
-            }
-            if (on("m200_i_headinglevel") &&
-                Build.VERSION.SDK_INT >= 28 && node.isHeading
-            ) {
-                parts.add("judul")
-            }
-            if (on("m200_i_collection")) {
-                node.collectionItemInfo?.let {
-                    parts.add("baris ${it.rowIndex + 1} kolom ${it.columnIndex + 1}")
-                }
-            } else {
-                if (on("m200_i_row")) {
-                    node.collectionItemInfo?.let { parts.add("baris ${it.rowIndex + 1}") }
-                }
-                if (on("m200_i_column")) {
-                    node.collectionItemInfo?.let { parts.add("kolom ${it.columnIndex + 1}") }
-                }
-            }
-            if (on("m200_i_hint")) {
-                node.hintText?.toString()?.takeIf { it.isNotBlank() }
-                    ?.let { parts.add("petunjuk $it") }
-            }
-            if (on("m200_i_error")) {
-                node.error?.toString()?.takeIf { it.isNotBlank() }
-                    ?.let { parts.add("kesalahan $it") }
-            }
-            if (on("m200_i_viewid")) {
-                node.viewIdResourceName?.substringAfterLast("/")
-                    ?.takeIf { it.isNotBlank() }?.let { parts.add(it) }
-            }
-        } catch (_: Exception) {
-        }
-        val kept = parts.filter { it.isNotBlank() }
-        return if (kept.isEmpty()) "" else ". " + kept.joinToString(", ") + "."
+        val nodes = synchronized(nodeLock) { nodeList.toList() }
+        return Menu200Extras.extras(
+            node, menu200, nodes, showFocusActions,
+        )
     }
 
     private fun speakNode(node: AccessibilityNodeInfo, interrupt: Boolean) {
@@ -2719,23 +2635,15 @@ class PlaScreenReaderService : AccessibilityService() {
         )
     }
 
+    private fun lmenuRaw(kind: String): String? {
+        return getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(MenuL.prefKey(kind), null)
+    }
+
     private fun openGlobalMenu() {
-        openMenu(
-            MenuKind.GLOBAL,
-            listOf(
-                "Pengaturan suara",
-                "Pengaturan aplikasi",
-                "Baca seluruh layar",
-                "Baca jam dan baterai",
-                "Gulir ke bawah",
-                "Gulir ke atas",
-                "Kembali",
-                "Beranda",
-                "Berhenti membaca",
-                "Tutup menu",
-            ),
-            "Menu global",
-        )
+        val items = MenuL.buildLabels("global", lmenuRaw("global")) +
+            listOf("Tutup menu")
+        openMenu(MenuKind.GLOBAL, items, "Menu global")
     }
 
     private fun openActionMenu() {
@@ -2746,29 +2654,22 @@ class PlaScreenReaderService : AccessibilityService() {
             speak("Belum ada elemen yang difokus.", interrupt = true)
             return
         }
+        var items = MenuL.buildLabels("action", lmenuRaw("action"))
+        if (expandedFunctions) {
+            items = items + listOf("Salin layar", "Baca jam dan baterai")
+                .filter { !items.contains(it) }
+        }
         openMenu(
             MenuKind.ACTION,
-            listOf(
-                "Aktifkan",
-                "Salin teks elemen",
-                "Baca teks elemen",
-                "Baca huruf per huruf",
-                "Tutup menu",
-            ),
+            items + listOf("Tutup menu"),
             "Menu aksi",
         )
     }
 
     private fun openExtraMenu() {
-        openMenu(
-            MenuKind.EXTRA,
-            listOf(
-                "Baca jam dan baterai",
-                "Baca seluruh layar",
-                "Tutup menu",
-            ),
-            "Menu tambahan",
-        )
+        val items = MenuL.buildLabels("extra", lmenuRaw("extra")) +
+            listOf("Tutup menu")
+        openMenu(MenuKind.EXTRA, items, "Menu tambahan")
     }
 
     private fun closeMenu(silent: Boolean = false) {
@@ -2797,6 +2698,36 @@ class PlaScreenReaderService : AccessibilityService() {
         val choice = menuItems[menuIndex]
         val kind = menuKind
         closeMenu(silent = true)
+        // Fungsi gestur umum dari konfigurasi menu L (semua jenis menu):
+        // jalankan langsung lewat pemetaan fungsi gestur.
+        val lmenuId = MenuL.idForLabel(choice)
+        if (kind != MenuKind.CLIPBOARD && lmenuId != null &&
+            lmenuId in listOf(
+                "rate_up", "rate_down", "volume_up", "volume_down",
+                "pause_resume", "notifications", "dictate", "recents",
+                "go_top", "go_bottom", "scroll_down", "scroll_up",
+            )
+        ) {
+            runGestureFunction(lmenuId)
+            return
+        }
+        if (lmenuId == "ocr" && kind != MenuKind.CLIPBOARD) {
+            launchOcr()
+            return
+        }
+        if (lmenuId == "translate" && kind != MenuKind.CLIPBOARD) {
+            if (currentText.isNotBlank()) {
+                playFeedbackSound("translate")
+                speakNodeTranslated(currentText)
+            } else {
+                speak("Tidak ada teks fokus.", interrupt = true)
+            }
+            return
+        }
+        if (lmenuId == "start_reading" && kind != MenuKind.CLIPBOARD) {
+            setReading(true)
+            return
+        }
         when (kind) {
             MenuKind.GLOBAL -> when (choice) {
                 "Pengaturan suara", "Pengaturan aplikasi" -> openApp()
@@ -2815,6 +2746,24 @@ class PlaScreenReaderService : AccessibilityService() {
             MenuKind.ACTION -> when (choice) {
                 "Aktifkan" -> activateFocused()
                 "Salin teks elemen" -> copyFocusedText()
+                "Salin layar" -> copyScreenText()
+                "Baca jam dan baterai" -> readClockAndBattery()
+                "Potong" -> {
+                    val node = synchronized(nodeLock) {
+                        nodeList.getOrNull(focusIndex)
+                    }
+                    val done = try {
+                        node?.performAction(
+                            AccessibilityNodeInfo.ACTION_CUT,
+                        ) ?: false
+                    } catch (_: Exception) {
+                        false
+                    }
+                    speak(
+                        if (done) "Dipotong." else "Tidak bisa memotong.",
+                        interrupt = true,
+                    )
+                }
                 "Baca teks elemen" -> {
                     val node = synchronized(nodeLock) {
                         nodeList.getOrNull(focusIndex)
@@ -2847,78 +2796,54 @@ class PlaScreenReaderService : AccessibilityService() {
                 "Baca seluruh layar" -> readWholeScreen()
                 else -> speak("Menu ditutup.", interrupt = true)
             }
-            MenuKind.CLIPBOARD -> when (choice) {
-                "Salin teks elemen" -> copyFocusedText()
-                "Salin layar" -> copyScreenText()
-                "Ucapkan teks elemen" -> {
-                    val node = synchronized(nodeLock) {
-                        nodeList.getOrNull(focusIndex)
-                    }
-                    val text = node?.text?.toString().orEmpty()
-                    if (text.isBlank()) {
-                        speak("Elemen ini tidak punya teks.", interrupt = true)
-                    } else {
-                        speak(text, interrupt = true)
-                    }
+            MenuKind.CLIPBOARD -> {
+                val snapIndex = menuClipSnapshot.indexOfFirst {
+                    it.replace("
+", " ").take(40) == choice
                 }
-                "Eja ucapan terakhir" -> {
-                    if (lastSpokenText.isBlank()) {
-                        speak("Belum ada ucapan.", interrupt = true)
-                    } else {
-                        speak(
-                            TextUnits.split(TextUnits.CHARACTER, lastSpokenText)
-                                .joinToString(" "),
-                            interrupt = true,
+                when {
+                    snapIndex >= 0 -> {
+                        val entry = menuClipSnapshot[snapIndex]
+                        clipHistory = ClipboardHistory.moveToTop(
+                            clipHistory, snapIndex,
                         )
+                        persistClipHistory()
+                        if (copyTextToClipboard(entry)) {
+                            speak("Disalin ulang.", interrupt = true)
+                        } else {
+                            speak("Gagal menyalin.", interrupt = true)
+                        }
                     }
+                    choice == "Tempel" -> pasteClipboardText()
+                    choice == "Hapus salinan teratas" -> {
+                        clipHistory = ClipboardHistory.removeAt(
+                            clipHistory, 0,
+                        )
+                        persistClipHistory()
+                        speak("Salinan teratas dihapus.", interrupt = true)
+                    }
+                    choice == "Hapus semua salinan" -> {
+                        clipHistory = emptyList()
+                        persistClipHistory()
+                        speak("Semua salinan dihapus.", interrupt = true)
+                    }
+                    choice == "Salin layar" -> copyScreenText()
+                    choice == "Baca teks elemen" -> {
+                        val node = synchronized(nodeLock) {
+                            nodeList.getOrNull(focusIndex)
+                        }
+                        val text = node?.text?.toString().orEmpty()
+                        if (text.isBlank()) {
+                            speak(
+                                "Elemen ini tidak punya teks.",
+                                interrupt = true,
+                            )
+                        } else {
+                            speak(text, interrupt = true)
+                        }
+                    }
+                    else -> speak("Menu ditutup.", interrupt = true)
                 }
-                "Ulangi ucapan terakhir" -> {
-                    if (lastSpokenText.isBlank()) {
-                        speak("Belum ada ucapan.", interrupt = true)
-                    } else {
-                        speak(lastSpokenText, interrupt = true)
-                    }
-                }
-                "Tempel" -> pasteClipboardText()
-                "Potong" -> {
-                    val node = synchronized(nodeLock) {
-                        nodeList.getOrNull(focusIndex)
-                    }
-                    val done = try {
-                        node?.performAction(
-                            AccessibilityNodeInfo.ACTION_CUT,
-                        ) ?: false
-                    } catch (_: Exception) {
-                        false
-                    }
-                    speak(
-                        if (done) "Dipotong." else "Tidak bisa memotong.",
-                        interrupt = true,
-                    )
-                }
-                "Bersihkan papan klip" -> {
-                    try {
-                        val cm = getSystemService(
-                            Context.CLIPBOARD_SERVICE,
-                        ) as ClipboardManager
-                        cm.setPrimaryClip(ClipData.newPlainText("", ""))
-                        speak("Papan klip dibersihkan.", interrupt = true)
-                    } catch (_: Exception) {
-                        speak("Tidak bisa membersihkan papan klip.", interrupt = true)
-                    }
-                }
-                "Baca teks elemen" -> {
-                    val node = synchronized(nodeLock) {
-                        nodeList.getOrNull(focusIndex)
-                    }
-                    val text = node?.text?.toString().orEmpty()
-                    if (text.isBlank()) {
-                        speak("Elemen ini tidak punya teks.", interrupt = true)
-                    } else {
-                        speak(text, interrupt = true)
-                    }
-                }
-                else -> speak("Menu ditutup.", interrupt = true)
             }
             MenuKind.NONE -> Unit
         }
@@ -3179,18 +3104,43 @@ class PlaScreenReaderService : AccessibilityService() {
 
     /** Buka menu papan klip. */
     private fun openClipboardMenu() {
+        // Segarkan riwayat dari penyimpanan (bisa diubah dari aplikasi).
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        clipHistory = ClipboardHistory.decode(
+            prefs.getString(ClipboardHistory.PREF_KEY, "") ?: "",
+        )
+        menuClipSnapshot = clipHistory
         val items = mutableListOf<String>()
-        if (Menu200.on(menu200, "m200_c_copy")) items.add("Salin teks elemen")
-        if (Menu200.on(menu200, "m200_c_copyscreen")) items.add("Salin layar")
-        if (Menu200.on(menu200, "m200_c_speaklast")) items.add("Ucapkan teks elemen")
-        if (Menu200.on(menu200, "m200_c_spelllast")) items.add("Eja ucapan terakhir")
-        if (Menu200.on(menu200, "m200_c_repeatlast")) items.add("Ulangi ucapan terakhir")
-        if (Menu200.on(menu200, "m200_c_paste")) items.add("Tempel")
-        if (Menu200.on(menu200, "m200_c_cut")) items.add("Potong")
-        if (Menu200.on(menu200, "m200_c_clearclip")) items.add("Bersihkan papan klip")
-        items.add("Baca teks elemen")
+        for (entry in clipHistory) {
+            items.add(entry.replace("
+", " ").take(40))
+        }
+        val clipGates = mapOf(
+            "Tempel" to "m200_c_paste",
+            "Hapus semua salinan" to "m200_c_clearclip",
+            "Salin layar" to "m200_c_copyscreen",
+            "Baca teks elemen" to "m200_c_speaklast",
+            "Potong" to "m200_c_cut",
+        )
+        items.addAll(
+            MenuL.buildLabels("clipboard", lmenuRaw("clipboard"))
+                .filter { label ->
+                    val gate = clipGates[label]
+                    gate == null || Menu200.on(menu200, gate)
+                },
+        )
         items.add("Tutup menu")
         openMenu(MenuKind.CLIPBOARD, items, "Menu papan klip")
+    }
+
+    private fun persistClipHistory() {
+        getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(
+                ClipboardHistory.PREF_KEY,
+                ClipboardHistory.encode(clipHistory),
+            )
+            .apply()
     }
 
     /** Tempel isi papan klip ke kolom teks yang sedang difokus. */
@@ -3662,9 +3612,171 @@ class PlaScreenReaderService : AccessibilityService() {
             val clipboard =
                 getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             clipboard.setPrimaryClip(ClipData.newPlainText("PLA", text))
+            clipHistory = ClipboardHistory.add(clipHistory, text)
+            persistClipHistory()
             true
         } catch (_: Exception) {
             false
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Menu layang (overlay aksesibilitas), asisten suara, OCR
+    // ------------------------------------------------------------------
+
+    fun setOverlayEnabled(enabled: Boolean) {
+        if (enabled) {
+            showOverlay()
+        } else {
+            hideOverlay()
+        }
+    }
+
+    private fun showOverlay() {
+        if (overlayView != null) {
+            return
+        }
+        try {
+            val wm = getSystemService(Context.WINDOW_SERVICE)
+                as android.view.WindowManager
+            val button = android.widget.Button(this).apply {
+                text = "Menu"
+                setOnClickListener { openGlobalMenu() }
+            }
+            val params = android.view.WindowManager.LayoutParams(
+                android.view.WindowManager.LayoutParams.WRAP_CONTENT,
+                android.view.WindowManager.LayoutParams.WRAP_CONTENT,
+                android.view.WindowManager.LayoutParams
+                    .TYPE_ACCESSIBILITY_OVERLAY,
+                android.view.WindowManager.LayoutParams
+                    .FLAG_NOT_FOCUSABLE,
+                android.graphics.PixelFormat.TRANSLUCENT,
+            ).apply {
+                gravity = android.view.Gravity.END or
+                    android.view.Gravity.CENTER_VERTICAL
+            }
+            wm.addView(button, params)
+            overlayView = button
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun hideOverlay() {
+        try {
+            val wm = getSystemService(Context.WINDOW_SERVICE)
+                as android.view.WindowManager
+            overlayView?.let { wm.removeView(it) }
+        } catch (_: Exception) {
+        }
+        overlayView = null
+    }
+
+    /** Buka pemilih gambar OCR di MainActivity (hasilnya diucapkan). */
+    fun launchOcr() {
+        try {
+            val intent = Intent(this, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP
+                putExtra("pla_action", "ocr")
+            }
+            startActivity(intent)
+        } catch (_: Exception) {
+            speak("OCR belum bisa dibuka.", interrupt = true)
+        }
+    }
+
+    /** Asisten suara: dengarkan satu perintah lalu jalankan. */
+    fun startVoiceAssistant() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            speak(
+                "Izin mikrofon belum diberikan.",
+                interrupt = true,
+            )
+            return
+        }
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            speak(
+                "Pengenalan suara tidak tersedia di HP ini.",
+                interrupt = true,
+            )
+            return
+        }
+        try {
+            speechRecognizer?.destroy()
+        } catch (_: Exception) {
+        }
+        val recognizer = SpeechRecognizer.createSpeechRecognizer(this)
+        speechRecognizer = recognizer
+        recognizer.setRecognitionListener(object : RecognitionListener {
+            override fun onReadyForSpeech(params: Bundle?) {
+                playFeedbackSound("select")
+            }
+            override fun onBeginningOfSpeech() = Unit
+            override fun onBufferReceived(buffer: ByteArray?) = Unit
+            override fun onEndOfSpeech() = Unit
+            override fun onEvent(eventType: Int, params: Bundle?) = Unit
+            override fun onPartialResults(partialResults: Bundle?) = Unit
+            override fun onRmsChanged(rmsdB: Float) = Unit
+            override fun onResults(results: Bundle?) {
+                val heard = results
+                    ?.getStringArrayList(
+                        SpeechRecognizer.RESULTS_RECOGNITION,
+                    )
+                    ?.firstOrNull().orEmpty()
+                executeVoiceCommand(heard)
+            }
+            override fun onError(error: Int) {
+                speak("Asisten suara gagal. Coba lagi.", interrupt = true)
+            }
+        })
+        try {
+            val intent = Intent(
+                RecognizerIntent.ACTION_RECOGNIZE_SPEECH,
+            ).apply {
+                putExtra(
+                    RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                    RecognizerIntent.LANGUAGE_MODEL_FREE_FORM,
+                )
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "id-ID")
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+            }
+            recognizer.startListening(intent)
+            speak("Asisten suara mendengarkan.", interrupt = true)
+        } catch (_: Exception) {
+            speak("Asisten suara gagal dimulai.", interrupt = true)
+        }
+    }
+
+    private fun executeVoiceCommand(raw: String) {
+        val cmd = raw.lowercase(Locale("id", "ID")).trim()
+        if (cmd.isBlank()) {
+            speak("Tidak ada perintah yang dikenali.", interrupt = true)
+            return
+        }
+        when {
+            cmd.contains("baca layar") || cmd.contains("bacakan layar") ->
+                readWholeScreen()
+            cmd.contains("kembali") ->
+                performGlobalAction(GLOBAL_ACTION_BACK)
+            cmd.contains("beranda") ->
+                performGlobalAction(GLOBAL_ACTION_HOME)
+            cmd.contains("aplikasi terakhir") ->
+                performGlobalAction(GLOBAL_ACTION_RECENTS)
+            cmd.contains("notifikasi") ->
+                performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
+            cmd.contains("jam") || cmd.contains("baterai") ->
+                readClockAndBattery()
+            cmd.contains("gulir ke bawah") -> scrollScreen(forward = true)
+            cmd.contains("gulir ke atas") -> scrollScreen(forward = false)
+            cmd.contains("salin") -> copyFocusedText()
+            cmd.contains("berhenti") -> setReading(false)
+            cmd.contains("menu") -> openGlobalMenu()
+            else -> speak(
+                "Perintah belum dikenal: $raw",
+                interrupt = true,
+            )
         }
     }
 }

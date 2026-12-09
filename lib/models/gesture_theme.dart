@@ -162,7 +162,7 @@ class GestureTheme {
     'swipe_right_down': notifications,
     'swipe_up_left': extraMenu,
     'swipe_up_right': actionMenu,
-    'swipe_down_left': copyText,
+    'swipe_down_left': clipboardMenu,
     'swipe_down_right': mainMenu,
     'double_tap': click,
   };

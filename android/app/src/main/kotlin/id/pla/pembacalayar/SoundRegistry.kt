@@ -32,7 +32,12 @@ object SoundRegistry {
         Entry("lonceng", "Lonceng"),
         Entry("gangsa", "Gangsa"),
         Entry("talempong", "Talempong"),
-        Entry("sasando", "Sasando")
+        Entry("sasando", "Sasando"),
+        Entry("bedug", "Bedug"),
+        Entry("rebana", "Rebana"),
+        Entry("kentongan", "Kentongan"),
+        Entry("kolintang", "Kolintang"),
+        Entry("tifa", "Tifa")
     )
 
     fun ids(): List<String> = entries.map { it.id }
