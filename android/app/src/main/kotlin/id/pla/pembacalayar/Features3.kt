@@ -584,7 +584,7 @@ object Features3 {
         }
         // Romawi.
         if (on(v, "f3_roman_on")) {
-            t = t.replace(Regex("\\b(XVIII|XVII|XVI|XIX|XV|XX|IV|IX|VIII|VII|VI|III|II|X|V)\\b")) { m ->
+            t = t.replace(Regex("\\b(XVIII|XVII|XVI|XIX|XIII|XIV|XV|XX|XII|IV|IX|VIII|VII|VI|III|II|XI|X|V)\\b")) { m ->
                 romanValue(m.value)?.toString() ?: m.value
             }
         }
@@ -642,15 +642,17 @@ object Features3 {
         }
         // Angka desimal lalu angka besar.
         val decWord = if (strVal(v, "f3_num_decimal") == "titik") "titik" else "koma"
-        t = t.replace(Regex("\\b(\\d+)[.,](\\d{1,4})\\b")) { m ->
-            val whole = m.groupValues[1].toLongOrNull() ?: 0L
+        t = t.replace(Regex("\\b(\\d+),(\\d{1,4})\\b|\\b(\\d+)\\.(\\d{1,2})\\b")) { m ->
+            val g1 = m.groupValues[1].ifEmpty { m.groupValues[3] }
+            val g2 = m.groupValues[2].ifEmpty { m.groupValues[4] }
+            val whole = g1.toLongOrNull() ?: 0L
             val wholeWords = if (whole >= 1000 && on(v, "f3_num_thousand")) {
                 terbilang(whole)
             } else {
-                m.groupValues[1]
+                g1
             }
             wholeWords + " " + decWord + " " +
-                m.groupValues[2].map { ch -> terbilang((ch - '0').toLong()) }.joinToString(" ")
+                g2.map { ch -> terbilang((ch - '0').toLong()) }.joinToString(" ")
         }
         if (on(v, "f3_num_en_words") && lang == "en") {
             t = t.replace(Regex("\\b\\d{1,6}\\b")) { m ->
@@ -659,7 +661,7 @@ object Features3 {
         } else if (on(v, "f3_num_thousand")) {
             t = t.replace(Regex("\\b\\d{4,}\\b")) { m ->
                 val n = m.value.toLongOrNull()
-                if (n != null) terbilang(n) else m.value
+                if (n != null && n !in 1900..2099) terbilang(n) else m.value
             }
         }
         // Singkatan.
