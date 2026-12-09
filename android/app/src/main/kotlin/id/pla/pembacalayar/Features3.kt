@@ -742,7 +742,7 @@ object Features3 {
                 .replace("\uD83C\uDFFE", " nada kulit sedang gelap ")
                 .replace("\uD83C\uDFFF", " nada kulit gelap ")
         } else {
-            t.replace(Regex("[\uD83C\uDFFB-\uD83C\uDFFF]"), "")
+            t.replace(Regex("\uD83C[\uDFFB-\uDFFF]"), "")
         }
         // Kata sama berurutan dibaca sekali.
         if (on(v, "f3_repeat_word")) {
