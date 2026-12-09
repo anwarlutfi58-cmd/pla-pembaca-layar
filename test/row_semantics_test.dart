@@ -23,7 +23,7 @@ void main() {
     }
 
     final SemanticsNode? root =
-        tester.binding.pipelineOwner.semanticsOwner?.rootSemanticsNode;
+        tester.binding.rootPipelineOwner.semanticsOwner?.rootSemanticsNode;
     if (root != null) {
       walk(root);
     }
