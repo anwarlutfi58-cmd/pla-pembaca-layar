@@ -50,3 +50,23 @@ Satu menu satu berkas di `lib/screens/`.
 
 GitHub Actions: `flutter analyze`, `flutter test`, uji unit Kotlin, build satu APK rilis.
 APK ditandatangani kunci PLA lewat Actions Secrets; workflow memeriksa sidik jari SHA-256 sertifikat dan gagal bila tidak cocok.
+
+## Ronde 3
+
+150 fitur baru di [FEATURES3.md](FEATURES3.md): aturan per aplikasi,
+kode verifikasi dari notifikasi, format angka/uang/tanggal/waktu,
+fonetik, profil jam, jangan ganggu terjadwal, pengingat baterai,
+riwayat ucapan, dan lainnya. Satu fitur satu berkas di
+`lib/screens/features3/`, mesinnya `Features3.kt` (kunci f3_*),
+dibuka dari daftar Ekstra lewat tombol Ronde 3.
+
+Perbaikan bug mode navigasi: strategi usap kanan/kiri untuk
+ke-13 jenis kini ditentukan satu pintu oleh `NavStrategy.kt`
+(Default/Salin = elemen; Karakter/Kata/Kalimat/Baris/Paragraf =
+satuan teksnya; Judul/Tautan/Tombol/Daftar/Kontrol = elemen
+sejenis; Terjemahan = elemen + terjemahan), dan jenis aktif
+adalah pilihan tersimpan pengguna (`active_nav_type`) — dipilih
+di Pengaturan Gestur Default ("Jenis navigasi aktif") atau dari
+Mode baca — tidak lagi ditimpa jenis pertama yang dicentang
+saat memuat pengaturan atau saat jendela berubah. D-pad fisik,
+panel D-pad, dan jalur eksternal ikut jenis aktif yang sama.

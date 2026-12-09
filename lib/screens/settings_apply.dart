@@ -51,6 +51,7 @@ Future<void> applySettings(ReaderSettings settings) async {
     // Pengaturan baru dikirim lewat setPref umum (kunci sama dengan
     // kunci SharedPreferences di layanan native).
     final Map<String, Object> prefs = <String, Object>{
+      'active_nav_type': settings.activeNavType,
       'explore_more_focus': settings.exploreMoreFocus,
       'speed_mode': settings.speedMode,
       'loop_navigation': settings.loopNavigation,

@@ -59,6 +59,10 @@ class _ContentSettingsScreenState extends State<ContentSettingsScreen> {
             selected: settings.granularity == index,
             onTap: () {
               settings.granularity = index;
+              // Memilih mode baca = mengaktifkan jenis navigasi
+              // itu di layanan (active_nav_type).
+              settings.activeNavType =
+                  ReaderSettings.navTypeForGranularity(index);
               _save();
             },
           ),

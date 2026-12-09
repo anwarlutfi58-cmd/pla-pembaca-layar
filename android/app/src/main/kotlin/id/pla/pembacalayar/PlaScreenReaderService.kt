@@ -130,15 +130,11 @@ class PlaScreenReaderService : AccessibilityService() {
             else -> "Default"
         }
 
-        /** Satuan baca (granularity) untuk satu jenis navigasi. */
-        fun granularityForNavType(type: Int): Int = when (type) {
-            NAV_CHARACTER -> TextUnits.CHARACTER
-            NAV_WORD -> TextUnits.WORD
-            NAV_SENTENCE -> TextUnits.SENTENCE
-            NAV_LINE -> TextUnits.LINE
-            NAV_PARAGRAPH -> TextUnits.PARAGRAPH
-            else -> TextUnits.WORD
-        }
+        /** Satuan baca (granularity) untuk satu jenis navigasi.
+         * Didelegasikan ke NavStrategy (satu penentu strategi
+         * gerak untuk semua jalur: usap, D-pad, panel, eksternal). */
+        fun granularityForNavType(type: Int): Int =
+            NavStrategy.unitFor(type)
 
         fun navTypeSetString(types: Set<Int>): String =
             types.sorted().joinToString(",")
@@ -202,8 +198,8 @@ class PlaScreenReaderService : AccessibilityService() {
             when (direction) {
                 "up" -> service.moveFocus(-1)
                 "down" -> service.moveFocus(1)
-                "left" -> service.moveByUnit(-1)
-                "right" -> service.moveByUnit(1)
+                "left" -> service.moveByCurrentNavType(-1)
+                "right" -> service.moveByCurrentNavType(1)
                 "ok" -> service.activateFocused()
             }
         }
@@ -213,7 +209,8 @@ class PlaScreenReaderService : AccessibilityService() {
         }
 
         fun moveByUnitExternal(delta: Int) {
-            instance?.moveByUnit(delta)
+            // Ikut jenis navigasi aktif, bukan satuan turunan.
+            instance?.moveByCurrentNavType(delta)
         }
 
         fun activateFocusedExternal() {
@@ -360,6 +357,12 @@ class PlaScreenReaderService : AccessibilityService() {
     // berarti memakai tema bawaan.
     private var gestureTheme: Map<String, String> = emptyMap()
     private var menu200: Map<String, Any> = emptyMap()
+    private var features3: Map<String, Any> = emptyMap()
+    private var lastEventPkg3: String = ""
+    private var proximityNear3: Boolean = false
+    private var lastBattAnnounce3: Long = 0L
+    private var speechHistory3: List<String> = emptyList()
+    private var notifHistory3: List<String> = emptyList()
     private var clipHistory: List<String> = emptyList()
     private var menuClipSnapshot: List<String> = emptyList()
     private var showFocusActions = false
@@ -536,6 +539,37 @@ class PlaScreenReaderService : AccessibilityService() {
                             speak("Baterai lemah.", interrupt = false)
                         }
                     }
+                    Intent.ACTION_BATTERY_CHANGED -> {
+                        // Pengingat ambang baterai + charger penuh
+                        // ronde 3, dengan jeda pengulangan.
+                        val level3 = intent.getIntExtra(
+                            BatteryManager.EXTRA_LEVEL, -1,
+                        )
+                        val scale3 = intent.getIntExtra(
+                            BatteryManager.EXTRA_SCALE, 100,
+                        )
+                        val status3 = intent.getIntExtra(
+                            BatteryManager.EXTRA_STATUS, -1,
+                        )
+                        if (level3 >= 0 && scale3 > 0) {
+                            val pct3 = level3 * 100 / scale3
+                            val charging3 = status3 ==
+                                BatteryManager.BATTERY_STATUS_CHARGING ||
+                                status3 == BatteryManager.BATTERY_STATUS_FULL
+                            val msg3 = Features3.batteryMessage(
+                                features3, pct3, charging3,
+                            )
+                            val now3 = System.currentTimeMillis()
+                            val cooldown3 = Features3.battRepeatMin(features3) *
+                                60_000L
+                            if (msg3 != null &&
+                                now3 - lastBattAnnounce3 >= cooldown3
+                            ) {
+                                lastBattAnnounce3 = now3
+                                speak(msg3, interrupt = false)
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -543,6 +577,7 @@ class PlaScreenReaderService : AccessibilityService() {
             addAction(Intent.ACTION_POWER_CONNECTED)
             addAction(Intent.ACTION_POWER_DISCONNECTED)
             addAction(Intent.ACTION_BATTERY_LOW)
+            addAction(Intent.ACTION_BATTERY_CHANGED)
         }
         try {
             registerReceiver(receiver, filter)
@@ -903,7 +938,12 @@ class PlaScreenReaderService : AccessibilityService() {
             defaultSet = setOf(0, 1, 2, 3, 4),
         )
         // Jenis halaman yang sedang aktif: yang pertama dicentang.
-        currentNavType = pageNavTypes.sorted().firstOrNull() ?: 0
+        // Jenis aktif = pilihan tersimpan pengguna
+        // (active_nav_type) selama masih dicentang; BUKAN selalu
+        // jenis pertama yang dicentang.
+        currentNavType = NavStrategy.resolveActive(
+            prefs.getInt("active_nav_type", -1), pageNavTypes,
+        )
         keepNavTypeOnWindowChange =
             prefs.getBoolean("keep_nav_type", false)
         multipartGestures = prefs.getBoolean("multipart_gestures", true)
@@ -973,6 +1013,11 @@ class PlaScreenReaderService : AccessibilityService() {
         )
         focusContentMode = prefs.getInt("focus_content_mode", 0)
         menu200 = Menu200.load(prefs)
+        features3 = Features3.load(prefs)
+        speechHistory3 = (prefs.getString("f3_speech_history", "") ?: "")
+            .split("\n").filter { it.isNotBlank() }
+        notifHistory3 = (prefs.getString("f3_notif_history", "") ?: "")
+            .split("\n").filter { it.isNotBlank() }
         clipHistory = ClipboardHistory.decode(
             prefs.getString(ClipboardHistory.PREF_KEY, "") ?: "",
         )
@@ -1361,7 +1406,7 @@ class PlaScreenReaderService : AccessibilityService() {
             manager.unregisterListener(old)
             proximityListener = null
         }
-        if (!proximitySensor) {
+        if (!proximitySensor && !Features3.pocketSensorActive(features3)) {
             return
         }
         val sensor = manager.getDefaultSensor(Sensor.TYPE_PROXIMITY)
@@ -1369,7 +1414,8 @@ class PlaScreenReaderService : AccessibilityService() {
         val listener = object : SensorEventListener {
             override fun onSensorChanged(event: SensorEvent) {
                 val distance = event.values.firstOrNull() ?: return
-                if (distance < sensor.maximumRange) {
+                proximityNear3 = distance < sensor.maximumRange
+                if (proximityNear3 && proximitySensor) {
                     tts?.stop()
                 }
             }
@@ -1483,12 +1529,52 @@ class PlaScreenReaderService : AccessibilityService() {
         if (!ttsReady) {
             return
         }
-        val ctx200 = if (useNotificationVoice) "notif" else context
-        val clean = Menu200.processText(
-            applyDictionaryAndFilter(filterEmoji(text)), menu200,
+        val ctx200 = Features3.contextFor(
+            features3, text,
+            if (useNotificationVoice) "notif" else context,
+        )
+        val screenOn3 = (getSystemService(Context.POWER_SERVICE)
+            as? android.os.PowerManager)?.isInteractive ?: true
+        if (Features3.pocketMuted(features3, proximityNear3, screenOn3)) {
+            return
+        }
+        val clean = Features3.withCount(
+            Menu200.processText(
+                Features3.processText(
+                    applyDictionaryAndFilter(filterEmoji(text)),
+                    features3, lastEventPkg3,
+                ),
+                menu200,
+            ),
+            features3,
         )
         if (clean.isNotBlank()) {
             lastSpokenText = clean
+        }
+        if (clean.isNotBlank() && Features3.historyEnabled(features3)) {
+            speechHistory3 = Features3.addToHistory(
+                speechHistory3, clean, features3,
+            )
+            try {
+                val p3 = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                p3.edit()
+                    .putString(
+                        "f3_speech_history",
+                        speechHistory3.joinToString("\n"),
+                    )
+                    .apply()
+                if (Features3.bookmarkEnabled(features3)) {
+                    p3.edit().putString("f3_bookmark_text", clean).apply()
+                }
+                if (Features3.historyCopyLast(features3)) {
+                    clipHistory = ClipboardHistory.add(clipHistory, clean)
+                    p3.edit().putString(
+                        ClipboardHistory.PREF_KEY,
+                        ClipboardHistory.encode(clipHistory),
+                    ).apply()
+                }
+            } catch (_: Exception) {
+            }
         }
         if (clean.isBlank()) {
             return
@@ -1523,11 +1609,11 @@ class PlaScreenReaderService : AccessibilityService() {
             ) {
                 engine.language = locale
             }
-            engine.setPitch((pitch * Menu200.factor(menu200, "pitch", ctx200)).coerceIn(0.5f, 3.0f))
+            engine.setPitch((pitch * Menu200.factor(menu200, "pitch", ctx200) * Features3.factorForPackage(features3, lastEventPkg3, "pitch") * Features3.languageFactor(features3, clean, "pitch")).coerceIn(0.5f, 3.0f))
         }
         try {
             engine.setSpeechRate(
-                (rate * Menu200.factor(menu200, "rate", ctx200))
+                (rate * Menu200.factor(menu200, "rate", ctx200) * Features3.factorForPackage(features3, lastEventPkg3, "rate") * Features3.languageFactor(features3, clean, "rate") * Features3.profileFactor(features3, java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY), "rate"))
                     .coerceIn(0.25f, 4.0f),
             )
         } catch (_: Exception) {
@@ -1541,7 +1627,7 @@ class PlaScreenReaderService : AccessibilityService() {
         val params = Bundle().apply {
             putFloat(
                 TextToSpeech.Engine.KEY_PARAM_VOLUME,
-                (volume * Menu200.factor(menu200, "vol", ctx200))
+                (volume * Menu200.factor(menu200, "vol", ctx200) * Features3.factorForPackage(features3, lastEventPkg3, "vol") * Features3.profileFactor(features3, java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY), "vol"))
                     .coerceIn(0.05f, 1.0f),
             )
             putInt(
@@ -1582,6 +1668,7 @@ class PlaScreenReaderService : AccessibilityService() {
     // ------------------------------------------------------------------
 
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
+        lastEventPkg3 = event.packageName?.toString().orEmpty()
         if (!readingEnabled) {
             return
         }
@@ -1607,13 +1694,19 @@ class PlaScreenReaderService : AccessibilityService() {
                     playFeedbackSound("keyboard")
                 }
                 if (!keepNavTypeOnWindowChange) {
-                    // Jenis navigasi kembali ke yang pertama dicentang
-                    // saat jendela berubah (kecuali bila "Tetap pada
-                    // jenis navigasi" dihidupkan).
-                    val first = pageNavTypes.sorted().firstOrNull() ?: 0
-                    if (currentNavType != first) {
-                        currentNavType = first
-                        granularity = granularityForNavType(first)
+                    // Jenis aktif TIDAK ditimpa diam-diam saat
+                    // jendela berubah: pulihkan jenis pilihan
+                    // pengguna yang tersimpan (active_nav_type),
+                    // bukan jenis pertama yang dicentang.
+                    val savedActive = getSharedPreferences(
+                        PREFS_NAME, Context.MODE_PRIVATE,
+                    ).getInt("active_nav_type", -1)
+                    val active = NavStrategy.resolveActive(
+                        savedActive, pageNavTypes,
+                    )
+                    if (currentNavType != active) {
+                        currentNavType = active
+                        granularity = granularityForNavType(active)
                         unitIndex = -1
                     }
                 }
@@ -1813,6 +1906,37 @@ class PlaScreenReaderService : AccessibilityService() {
                 if (catKey.isNotEmpty() && !Menu200.on(menu200, catKey)) {
                     return
                 }
+                // Keputusan ronde 3: lewati / diam (simpan saja) /
+                // baca, menurut aturan per aplikasi, jangan ganggu,
+                // kata kunci, dan profil malam.
+                val cal3 = java.util.Calendar.getInstance()
+                val decision3 = Features3.notifDecision(
+                    features3, pkg, text,
+                    cal3.get(java.util.Calendar.HOUR_OF_DAY),
+                    cal3.get(java.util.Calendar.DAY_OF_WEEK),
+                )
+                if (decision3 == "lewati") {
+                    return
+                }
+                if (Features3.notifHistoryEnabled(features3)) {
+                    notifHistory3 = Features3.addToNotifHistory(
+                        notifHistory3, text, features3,
+                    )
+                    try {
+                        getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                            .edit()
+                            .putString(
+                                "f3_notif_history",
+                                notifHistory3.joinToString("\n"),
+                            )
+                            .putString("f3_last_notif", text)
+                            .apply()
+                    } catch (_: Exception) {
+                    }
+                }
+                if (decision3 == "diam") {
+                    return
+                }
                 var spokenText = "Notifikasi. $text"
                 if (Menu200.on(menu200, "m200_a_package")) {
                     val appName = pkg.substringAfterLast(".")
@@ -1832,6 +1956,12 @@ class PlaScreenReaderService : AccessibilityService() {
                     interrupt = false,
                     useNotificationVoice = true,
                 )
+                // Kode verifikasi diucapkan sendiri, per digit,
+                // diulang menurut pengaturan ronde 3.
+                val otp3 = Features3.otpSpeech(features3, text)
+                if (otp3 != null) {
+                    speak(otp3, interrupt = false, useNotificationVoice = true)
+                }
             }
             AccessibilityEvent.TYPE_VIEW_SCROLLED,
             AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> {
@@ -2146,9 +2276,19 @@ class PlaScreenReaderService : AccessibilityService() {
     /** Info tambahan elemen: didelegasikan ke Menu200Extras. */
     private fun elementExtras200(node: AccessibilityNodeInfo): String {
         val nodes = synchronized(nodeLock) { nodeList.toList() }
-        return Menu200Extras.extras(
+        val base = Menu200Extras.extras(
             node, menu200, nodes, showFocusActions,
         )
+        // Ronde 3: posisi elemen + hitungan teks fokus menurut
+        // format yang dipilih (f3_pos_format / f3_count_focus).
+        val idx3 = nodes.indexOf(node)
+        val text3 = node.text?.toString()
+            ?: node.contentDescription?.toString().orEmpty()
+        val suffix3 = Features3.describeSuffix(
+            features3, idx3, nodes.size, text3,
+        )
+        return listOf(base, suffix3).filter { it.isNotBlank() }
+            .joinToString(", ")
     }
 
     private fun speakNode(node: AccessibilityNodeInfo, interrupt: Boolean) {
@@ -2376,6 +2516,7 @@ class PlaScreenReaderService : AccessibilityService() {
         getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putInt("granularity", granularity)
+            .putInt("active_nav_type", currentNavType)
             .apply()
         playFeedbackSound(if (delta > 0) "down" else "up")
         vibrateForEvent("move")
@@ -2393,18 +2534,28 @@ class PlaScreenReaderService : AccessibilityService() {
      *   teks elemen yang difokus.
      * - Terjemahan: pindah antar elemen, bacakan terjemahannya.
      */
-    private fun moveByCurrentNavType(delta: Int) {
-        when (currentNavType) {
-            NAV_CHARACTER, NAV_WORD, NAV_PARAGRAPH -> {
-                granularity = granularityForNavType(currentNavType)
+    fun moveByCurrentNavType(delta: Int) {
+        // Satu-satunya jalur pindah kanan/kiri untuk SEMUA pemanggil
+        // (usap, D-pad fisik, panel D-pad, eksternal). Strategi
+        // ditentukan NavStrategy.planFor untuk ke-13 jenis:
+        // Default/Salin -> elemen; Karakter/Kata/Kalimat/Baris/
+        // Paragraf -> satuan teksnya; Judul/Tautan/Tombol/Daftar/
+        // Kontrol -> elemen sejenis; Terjemahan -> elemen + terjemah.
+        val plan = NavStrategy.planFor(currentNavType)
+        when (plan.action) {
+            NavStrategy.ACTION_TEXT_UNIT -> {
+                granularity = plan.unit
                 moveByUnit(delta)
             }
-            NAV_TRANSLATE -> moveFocusTranslated(delta)
-            NAV_HEADING -> moveFocusByKind(delta, ElementKinds.HEADING)
-            NAV_LINK -> moveFocusByKind(delta, ElementKinds.LINK)
-            NAV_BUTTON -> moveFocusByKind(delta, ElementKinds.BUTTON)
-            NAV_LIST -> moveFocusByKind(delta, ElementKinds.LIST)
-            NAV_CONTROL -> moveFocusByKind(delta, ElementKinds.CONTROL)
+            NavStrategy.ACTION_TRANSLATED -> moveFocusTranslated(delta)
+            NavStrategy.ACTION_SAME_KIND -> {
+                val kind = plan.kind
+                if (kind != null) {
+                    moveFocusByKind(delta, kind)
+                } else {
+                    moveFocus(delta)
+                }
+            }
             else -> moveFocus(delta)
         }
     }
@@ -2782,6 +2933,7 @@ class PlaScreenReaderService : AccessibilityService() {
                     getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                         .edit()
                         .putInt("granularity", 0)
+                        .putInt("active_nav_type", NAV_CHARACTER)
                         .apply()
                     speak(
                         "Mode baca huruf. Geser kiri atau kanan untuk "
@@ -3381,8 +3533,8 @@ class PlaScreenReaderService : AccessibilityService() {
                 when (keyCode) {
                     KeyEvent.KEYCODE_DPAD_UP -> moveFocus(-1)
                     KeyEvent.KEYCODE_DPAD_DOWN -> moveFocus(1)
-                    KeyEvent.KEYCODE_DPAD_LEFT -> moveByUnit(-1)
-                    KeyEvent.KEYCODE_DPAD_RIGHT -> moveByUnit(1)
+                    KeyEvent.KEYCODE_DPAD_LEFT -> moveByCurrentNavType(-1)
+                    KeyEvent.KEYCODE_DPAD_RIGHT -> moveByCurrentNavType(1)
                     KeyEvent.KEYCODE_DPAD_CENTER -> activateFocused()
                 }
                 return true
@@ -3529,10 +3681,21 @@ class PlaScreenReaderService : AccessibilityService() {
             if (!node.isScrollable) {
                 continue
             }
-            val scrolled = try {
-                node.performAction(action)
-            } catch (_: Exception) {
-                false
+            // Ronde 3: satu perintah gulir menggerakkan sekian
+            // baris (f3_scroll_lines) pada node yang sama.
+            var scrolled = false
+            val times3 = Features3.scrollLines(features3)
+            for (i3 in 0 until times3) {
+                val once3 = try {
+                    node.performAction(action)
+                } catch (_: Exception) {
+                    false
+                }
+                if (once3) {
+                    scrolled = true
+                } else {
+                    break
+                }
             }
             if (scrolled) {
                 rebuildNodesAsync()

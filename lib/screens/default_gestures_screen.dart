@@ -100,6 +100,44 @@ class _DefaultGesturesScreenState extends State<DefaultGesturesScreen> {
     await _save();
   }
 
+  /// Pilih SATU jenis navigasi aktif: pilihan ini langsung
+  /// menjadi jenis yang dipakai usap kanan/kiri di layanan.
+  Future<void> _pickActiveNavType() async {
+    final int? picked = await showDialog<int>(
+      context: context,
+      builder: (BuildContext dialogContext) {
+        return AlertDialog(
+          title: const Text('Jenis navigasi aktif'),
+          content: SizedBox(
+            width: double.maxFinite,
+            child: ListView.builder(
+              shrinkWrap: true,
+              itemCount: ReaderSettings.pageNavTypeIds.length,
+              itemBuilder: (BuildContext c, int i) {
+                final int id = ReaderSettings.pageNavTypeIds[i];
+                return ListTile(
+                  title: Text(ReaderSettings.navTypeLabel(id)),
+                  selected: settings.activeNavType == id,
+                  onTap: () {
+                    Navigator.of(dialogContext).pop(id);
+                  },
+                );
+              },
+            ),
+          ),
+        );
+      },
+    );
+    if (picked == null) {
+      return;
+    }
+    settings.activeNavType = picked;
+    if (!settings.pageNavTypes.contains(picked)) {
+      settings.pageNavTypes = <int>{...settings.pageNavTypes, picked};
+    }
+    await _save();
+  }
+
   /// Ringkasan jenis yang dicentang, misalnya "Default, Kata".
   String _navTypesLabel(Set<int> types) {
     final List<int> sorted = types.toList()..sort();
@@ -131,6 +169,14 @@ class _DefaultGesturesScreenState extends State<DefaultGesturesScreen> {
           subtitle: 'Centang semua yang dipakai; usap atas/bawah '
               'berganti jenis saat membaca.',
           onTap: () => _pickNavType(isPage: true),
+        ),
+        JieshuoRow(
+          title: 'Jenis navigasi aktif',
+          value: settings.activeNavType >= 0
+              ? ReaderSettings.navTypeLabel(settings.activeNavType)
+              : 'Ikut centang pertama',
+          subtitle: 'Usap kanan/kiri mengikuti jenis ini.',
+          onTap: _pickActiveNavType,
         ),
         JieshuoRow(
           title: 'Jenis tampilan yang digunakan',

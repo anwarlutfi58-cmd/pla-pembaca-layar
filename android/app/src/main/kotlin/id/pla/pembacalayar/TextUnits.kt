@@ -35,13 +35,17 @@ object ElementKinds {
         if (isHeading) return HEADING
         val cls = className.substringAfterLast(".")
         return when {
+            // Kontrol dicek PERTAMA: RadioButton dan ToggleButton
+            // juga berakhiran "Button" tapi golongannya kontrol,
+            // dan SwitchCompat tidak sama dengan "Switch".
+            cls == "EditText" || cls == "CheckBox" ||
+                cls == "RadioButton" || cls.contains("Switch") ||
+                cls == "SeekBar" || cls == "Spinner" ||
+                cls == "ToggleButton" -> CONTROL
             cls.contains("Link") -> LINK
             cls.endsWith("Button") || cls == "ImageButton" -> BUTTON
             cls == "ListView" || cls == "RecyclerView" ||
                 cls == "GridView" -> LIST
-            cls == "EditText" || cls == "CheckBox" ||
-                cls == "RadioButton" || cls == "Switch" ||
-                cls == "SeekBar" || cls == "Spinner" -> CONTROL
             else -> null
         }
     }

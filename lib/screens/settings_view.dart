@@ -169,6 +169,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 }
                 setState(() {
                   settings.granularity = value;
+                  settings.activeNavType =
+                      ReaderSettings.navTypeForGranularity(value);
                 });
                 _apply();
               },

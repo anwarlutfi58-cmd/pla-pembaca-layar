@@ -41,6 +41,7 @@ class ReaderSettings {
   static const String _keyPageNavTypes = 'page_nav_types';
   static const String _keyViewNavTypes = 'view_nav_types';
   static const String _keyKeepNavType = 'keep_nav_type';
+  static const String _keyActiveNavType = 'active_nav_type';
   static const String _keyMultipartGestures = 'multipart_gestures';
   static const String _keyScrollAnnounce = 'scroll_announce';
   static const String _keyAutoReadChat = 'auto_read_chat';
@@ -216,6 +217,12 @@ class ReaderSettings {
   /// Tetap pada jenis navigasi saat jendela berubah.
   bool keepNavTypeOnWindowChange;
 
+  /// Jenis navigasi AKTIF pilihan pengguna (id 0-12, -1 = belum
+  /// memilih). Inilah yang dipakai usap kanan/kiri di layanan;
+  /// memilih mode di aplikasi mengisi nilai ini dan layanan
+  /// membacanya lewat kunci active_nav_type.
+  int activeNavType;
+
   /// Gerakan multi-bagian (dua arah, misalnya geser bawah lalu kanan)
   /// dihidupkan.
   bool multipartGestures;
@@ -378,6 +385,7 @@ class ReaderSettings {
     this.pageNavTypes = const <int>{0, 1, 2, 3, 6, 7},
     this.viewNavTypes = const <int>{0, 1, 2, 3, 4},
     this.keepNavTypeOnWindowChange = false,
+    this.activeNavType = -1,
     this.multipartGestures = true,
     this.scrollAnnounce = true,
     this.autoReadChat = false,
@@ -479,6 +487,7 @@ class ReaderSettings {
       ),
       keepNavTypeOnWindowChange:
           prefs.getBool(_keyKeepNavType) ?? false,
+      activeNavType: prefs.getInt(_keyActiveNavType) ?? -1,
       multipartGestures: prefs.getBool(_keyMultipartGestures) ?? true,
       scrollAnnounce: prefs.getBool(_keyScrollAnnounce) ?? true,
       autoReadChat: prefs.getBool(_keyAutoReadChat) ?? false,
@@ -588,6 +597,7 @@ class ReaderSettings {
         _keyViewNavTypes, _navTypeSetString(viewNavTypes));
     await prefs.setBool(
         _keyKeepNavType, keepNavTypeOnWindowChange);
+    await prefs.setInt(_keyActiveNavType, activeNavType);
     await prefs.setBool(_keyMultipartGestures, multipartGestures);
     await prefs.setBool(_keyScrollAnnounce, scrollAnnounce);
     await prefs.setBool(_keyAutoReadChat, autoReadChat);
@@ -708,6 +718,23 @@ class ReaderSettings {
     'Daftar',
     'Kontrol',
   ];
+
+  /// Mode baca Pengaturan konten (0 Huruf, 1 Kata, 2 Kalimat,
+  /// 3 Baris, 4 Paragraf) -> id jenis navigasi yang diaktifkan.
+  static int navTypeForGranularity(int g) {
+    switch (g) {
+      case 0:
+        return 1;
+      case 1:
+        return 2;
+      case 2:
+        return 6;
+      case 3:
+        return 7;
+      default:
+        return 3;
+    }
+  }
 
   /// Nama jenis navigasi menurut id-nya (termasuk Terjemahan).
   static String navTypeLabel(int id) {
@@ -861,6 +888,7 @@ class ReaderSettings {
     pageNavTypes = Set<int>.from(fresh.pageNavTypes);
     viewNavTypes = Set<int>.from(fresh.viewNavTypes);
     keepNavTypeOnWindowChange = fresh.keepNavTypeOnWindowChange;
+    activeNavType = fresh.activeNavType;
     multipartGestures = fresh.multipartGestures;
     scrollAnnounce = fresh.scrollAnnounce;
     autoReadChat = fresh.autoReadChat;
