@@ -55,24 +55,34 @@ void main() {
     );
     await tester.pumpAndSettle();
     final List<String> labels = allLabels(tester);
-    // Judul "Cari" muncul di tepat satu simpul, satu kali.
-    final List<String> cari =
-        labels.where((String l) => l.contains('Cari')).toList();
-    expect(cari.length, 1, reason: 'label Cari: $labels');
-    expect('Cari'.allMatches(cari.single).length, 1);
-    // Baris saklar: label + keadaan masing-masing satu kali.
-    final List<String> saku =
-        labels.where((String l) => l.contains('Mode saku')).toList();
-    expect(saku.length, 1, reason: 'label Mode saku: $labels');
-    expect('Mode saku'.allMatches(saku.single).length, 1);
-    expect('hidup'.allMatches(saku.single).length, 1);
-    // Baris nilai: judul, nilai, keterangan masing-masing satu kali.
-    final List<String> cepat =
-        labels.where((String l) => l.contains('Kecepatan')).toList();
-    expect(cepat.length, 1, reason: 'label Kecepatan: $labels');
-    expect('Kecepatan'.allMatches(cepat.single).length, 1);
-    expect('50'.allMatches(cepat.single).length, 1);
-    expect('persen'.allMatches(cepat.single).length, 1);
+    // Tiap baris punya tepat satu simpul dengan label persisnya
+    // (simpul gabungan leluhur Flutter boleh memuat label anak,
+    // tetapi tidak boleh ada simpul baris kedua untuk teks sama).
+    expect(
+      labels.where((String l) => l == 'Cari').length,
+      1,
+      reason: 'label baris Cari: $labels',
+    );
+    expect(
+      labels.where((String l) => l == 'Mode saku, hidup').length,
+      1,
+      reason: 'label baris Mode saku: $labels',
+    );
+    expect(
+      labels.where((String l) => l == 'Kecepatan, 50, persen').length,
+      1,
+      reason: 'label baris Kecepatan: $labels',
+    );
+    // Tidak ada simpul mana pun yang memuat judul baris dua kali.
+    for (final String title in <String>['Cari', 'Mode saku', 'Kecepatan']) {
+      for (final String l in labels) {
+        expect(
+          title.allMatches(l).length,
+          lessThanOrEqualTo(1),
+          reason: 'judul "$title" dobel di simpul: $l',
+        );
+      }
+    }
     // Tidak ada label yang mengulang kata yang sama dua kali
     // berturutan (pola "Cari, Cari" / "Cari-Cari").
     for (final String l in labels) {
