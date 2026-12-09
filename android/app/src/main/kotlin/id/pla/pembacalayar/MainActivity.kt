@@ -640,7 +640,7 @@ class MainActivity : FlutterActivity() {
         android.app.PendingIntent {
         val intent = Intent(
             this,
-            id.pla.pembacalayar.PlaTaskReceiver::class.java,
+            PlaTaskReceiver::class.java,
         ).apply {
             putExtra("task_text", text)
         }

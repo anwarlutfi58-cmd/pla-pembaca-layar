@@ -2798,8 +2798,7 @@ class PlaScreenReaderService : AccessibilityService() {
             }
             MenuKind.CLIPBOARD -> {
                 val snapIndex = menuClipSnapshot.indexOfFirst {
-                    it.replace("
-", " ").take(40) == choice
+                    it.replace("\n", " ").take(40) == choice
                 }
                 when {
                     snapIndex >= 0 -> {
@@ -3112,8 +3111,7 @@ class PlaScreenReaderService : AccessibilityService() {
         menuClipSnapshot = clipHistory
         val items = mutableListOf<String>()
         for (entry in clipHistory) {
-            items.add(entry.replace("
-", " ").take(40))
+            items.add(entry.replace("\n", " ").take(40))
         }
         val clipGates = mapOf(
             "Tempel" to "m200_c_paste",

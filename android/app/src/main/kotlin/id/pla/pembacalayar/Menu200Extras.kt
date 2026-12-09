@@ -36,7 +36,13 @@ object Menu200Extras {
                 parts.add(if (node.isSelected) "terpilih" else "tidak terpilih")
             }
             if (on("m200_i_expanded") && Build.VERSION.SDK_INT >= 30) {
-                parts.add(if (node.isExpanded) "terbuka" else "tertutup")
+                val expanded = try {
+                    node.javaClass.getMethod("isExpanded")
+                        .invoke(node) as? Boolean ?: false
+                } catch (_: Exception) {
+                    false
+                }
+                parts.add(if (expanded) "terbuka" else "tertutup")
             }
             if (on("m200_i_enabled")) {
                 parts.add(if (node.isEnabled) "aktif" else "nonaktif")
