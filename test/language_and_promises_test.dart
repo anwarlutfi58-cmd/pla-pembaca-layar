@@ -102,10 +102,12 @@ void main() {
       'under development',
       'under construction',
     ];
+    // Catatan: direktori test tidak dipindai karena berkas uji
+    // pindai lain (menu200_test, features3_test) sendiri memuat
+    // daftar frasa terlarang sebagai data ujinya.
     final List<Directory> roots = <Directory>[
       Directory('lib'),
       Directory('android/app/src/main/kotlin'),
-      Directory('test'),
     ];
     for (final Directory root in roots) {
       for (final FileSystemEntity e in root.listSync(recursive: true)) {
