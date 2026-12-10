@@ -22,6 +22,9 @@ Future<void> applySettings(ReaderSettings settings) async {
     );
     await ReaderChannel.setNotificationVoice(settings.notificationVoice);
     await ReaderChannel.setSecondaryLanguage(settings.secondaryLanguage);
+    await ReaderChannel.setNotificationTtsEngine(
+      settings.notificationTtsEngine,
+    );
     await ReaderChannel.setSingleTtsEngine(settings.singleTtsEngine);
     await ReaderChannel.setDuckAudio(settings.duckAudio);
     await ReaderChannel.setAccessibilityVolume(

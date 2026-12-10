@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:pla_pembaca_layar/models/number_choices.dart';
 import 'package:pla_pembaca_layar/models/reader_settings.dart';
+import 'package:pla_pembaca_layar/screens/number_choice_screen.dart';
 import 'package:pla_pembaca_layar/screens/feedback_detail_screens.dart';
 import 'package:pla_pembaca_layar/screens/settings_apply.dart';
 import 'package:pla_pembaca_layar/screens/suara_screen.dart';
@@ -46,19 +48,21 @@ class _FeedbackSettingsScreenState extends State<FeedbackSettingsScreen> {
   }
 
   Future<void> _editVolume() async {
-    final double? next = await showNumberEditor(
-      context,
-      title: 'Volume tema suara',
-      current: settings.soundThemeVolume.toDouble(),
-      min: 0,
-      max: 100,
-      divisions: 100,
-      format: (double value) => value.round().toString(),
+    final int? n = await Navigator.of(context).push<int>(
+      MaterialPageRoute<int>(
+        builder: (BuildContext c) => NumberChoiceScreen(
+          title: 'Volume musik',
+          numbers: NumberChoices.hundred,
+          selected: NumberChoices.musicToNumber(settings.soundThemeVolume),
+          subtitle: 'Volume bunyi tema dan umpan balik. '
+              'Terpisah dari Volume teks ke ucapan.',
+        ),
+      ),
     );
-    if (next == null) {
+    if (n == null) {
       return;
     }
-    settings.soundThemeVolume = next.round();
+    settings.soundThemeVolume = NumberChoices.musicToInternal(n);
     await _save();
   }
 
@@ -130,7 +134,9 @@ class _FeedbackSettingsScreenState extends State<FeedbackSettingsScreen> {
           },
         ),
         JieshuoRow(
-          title: 'Volume tema suara',
+          title: 'Volume musik',
+          subtitle: 'Volume bunyi tema dan umpan balik, '
+              'bukan volume suara bacaan.',
           value: settings.soundThemeVolume.toString(),
           onTap: _editVolume,
         ),

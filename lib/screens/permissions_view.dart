@@ -37,7 +37,7 @@ const List<_PermissionItem> _permissions = <_PermissionItem>[
     line: 'Penanda layanan hidup di bilah notifikasi.',
   ),
   _PermissionItem(
-    title: '4. Suara (Text-to-Speech / TTS)',
+    title: '4. Suara (Teks ke Ucapan)',
     line: 'Membacakan layar dengan mesin suara di HP ini.',
   ),
   _PermissionItem(

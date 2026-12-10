@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:pla_pembaca_layar/services/reader_channel.dart';
+import 'package:pla_pembaca_layar/widgets/jieshuo_list.dart';
 
-
+/// Panel panah sebagai DAFTAR VERTIKAL (aturan tampilan Ronde 4:
+/// lebih dari satu pilihan selalu daftar vertikal satu pilihan
+/// satu baris — tidak ada tombol berjajar menyamping).
 class DpadPanelScreen extends StatelessWidget {
   const DpadPanelScreen({super.key});
 
@@ -22,66 +25,42 @@ class DpadPanelScreen extends StatelessWidget {
     }
   }
 
-  Widget _dpadButton(
-    BuildContext context,
-    String label,
-    String direction,
-  ) {
-    // Tanpa bungkus Semantics berlabel di atas tombol: label lengkap
-    // diberikan lewat semanticsLabel teks tombol, jadi simpul tombol
-    // tetap satu dan labelnya terbaca satu kali ("Panah Atas").
-    return SizedBox(
-      width: 96,
-      height: 96,
-      child: FilledButton(
-        onPressed: () => _press(context, direction),
-        child: Text(
-          label,
-          semanticsLabel: 'Panah $label',
-          style: const TextStyle(fontSize: 28),
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Panel Panah'),
-      ),
-      body: Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: <Widget>[
-            _dpadButton(context, 'Atas', 'up'),
-            const SizedBox(height: 12),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: <Widget>[
-                _dpadButton(context, 'Kiri', 'left'),
-                const SizedBox(width: 12),
-                _dpadButton(context, 'OK', 'ok'),
-                const SizedBox(width: 12),
-                _dpadButton(context, 'Kanan', 'right'),
-              ],
-            ),
-            const SizedBox(height: 12),
-            _dpadButton(context, 'Bawah', 'down'),
-            const SizedBox(height: 24),
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 24),
-              child: Text(
-                'Atas dan bawah memindahkan ke item sebelumnya atau '
-                'berikutnya. Kiri dan kanan memindahkan menurut jenis '
-                'navigasi. OK mengaktifkan elemen yang difokus.',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 17, height: 1.5),
-              ),
-            ),
-          ],
+    return JieshuoPage(
+      title: 'Panel Panah',
+      children: <Widget>[
+        const Padding(
+          padding: EdgeInsets.all(16),
+          child: Text(
+            'Kiri dan kanan selalu pindah elemen. Atas dan bawah '
+            'menerapkan kontrol baca yang aktif. OK mengaktifkan '
+            'elemen yang difokus.',
+            style: TextStyle(fontSize: 17, height: 1.5),
+          ),
         ),
-      ),
+        JieshuoRow(
+          title: 'Panah Atas',
+          onTap: () => _press(context, 'up'),
+        ),
+        JieshuoRow(
+          title: 'Panah Bawah',
+          onTap: () => _press(context, 'down'),
+        ),
+        JieshuoRow(
+          title: 'Panah Kiri',
+          onTap: () => _press(context, 'left'),
+        ),
+        JieshuoRow(
+          title: 'Panah Kanan',
+          onTap: () => _press(context, 'right'),
+        ),
+        JieshuoRow(
+          title: 'OK',
+          subtitle: 'Aktifkan elemen yang difokus.',
+          onTap: () => _press(context, 'ok'),
+        ),
+      ],
     );
   }
 }

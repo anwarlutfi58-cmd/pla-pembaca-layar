@@ -48,7 +48,8 @@ class _TtsSettingsScreenState extends State<TtsSettingsScreen> {
       title: 'Suara',
       children: <Widget>[
         JieshuoRow(
-          title: 'Utama',
+          title: 'Teks ke ucapan utama',
+          subtitle: 'Mesin untuk semua bacaan biasa.',
           onTap: () => _open(
             TtsPrimaryScreen(
               settings: settings,
@@ -57,7 +58,8 @@ class _TtsSettingsScreenState extends State<TtsSettingsScreen> {
           ),
         ),
         JieshuoRow(
-          title: 'Sekunder',
+          title: 'Teks ke ucapan notifikasi',
+          subtitle: 'Mesin khusus untuk membacakan notifikasi.',
           onTap: () => _open(
             TtsSecondaryScreen(
               settings: settings,

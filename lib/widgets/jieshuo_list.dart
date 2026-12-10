@@ -202,8 +202,10 @@ class JieshuoPage extends StatelessWidget {
   }
 }
 
-/// Dialog pengubah angka (kecepatan, volume, nada): slider besar
-/// dengan nilai yang sedang dipilih dan tombol Simpan / Batal.
+/// Pengubah angka TANPA penggeser (Ronde 4): daftar angka ketuk
+/// satu angka satu baris di dalam dialog; mengetuk angka langsung
+/// mengembalikannya. Langkah angka diturunkan dari [divisions]
+/// seperti sebelumnya, tetapi tampilannya daftar, bukan slider.
 Future<double?> showNumberEditor(
   BuildContext context, {
   required String title,
@@ -213,55 +215,43 @@ Future<double?> showNumberEditor(
   required int divisions,
   required String Function(double value) format,
 }) async {
-  double temp = current;
+  final List<double> values = <double>[
+    for (int i = 0; i <= divisions; i++) min + (max - min) * i / divisions,
+  ];
   return showDialog<double>(
     context: context,
     builder: (BuildContext dialogContext) {
-      return StatefulBuilder(
-        builder: (BuildContext context, StateSetter setState) {
-          return AlertDialog(
-            title: Text(title),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                Text(
-                  format(temp),
-                  style: const TextStyle(
-                    fontSize: 28,
-                    fontWeight: FontWeight.bold,
-                  ),
+      return AlertDialog(
+        title: Text(title),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: ListView.builder(
+            shrinkWrap: true,
+            itemCount: values.length,
+            itemBuilder: (BuildContext c, int i) {
+              final double v = values[i];
+              final bool selected = (v - current).abs() <
+                  (max - min) / divisions / 2;
+              return ListTile(
+                title: Text(
+                  format(v),
+                  style: const TextStyle(fontSize: 20),
                 ),
-                const SizedBox(height: 16),
-                // Tanpa bungkus Semantics berlabel: penggeser
-                // mengumumkan nilainya sendiri satu kali; judul
-                // sudah ada sebagai judul dialog dan nilai besar
-                // di atasnya. Bungkus berlabel membuat nilai
-                // terdengar dua kali.
-                Slider(
-                  value: temp,
-                  min: min,
-                  max: max,
-                  divisions: divisions,
-                  onChanged: (double value) {
-                    setState(() {
-                      temp = value;
-                    });
-                  },
-                ),
-              ],
-            ),
-            actions: <Widget>[
-              TextButton(
-                onPressed: () => Navigator.of(context).pop(),
-                child: const Text('Batal'),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.of(context).pop(temp),
-                child: const Text('Simpan'),
-              ),
-            ],
-          );
-        },
+                selected: selected,
+                trailing: selected
+                    ? const Icon(Icons.check)
+                    : null,
+                onTap: () => Navigator.of(dialogContext).pop<double>(v),
+              );
+            },
+          ),
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Batal'),
+          ),
+        ],
       );
     },
   );

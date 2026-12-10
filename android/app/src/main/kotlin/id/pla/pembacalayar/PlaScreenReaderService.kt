@@ -225,6 +225,17 @@ class PlaScreenReaderService : AccessibilityService() {
             instance?.setTtsEngine(packageName, label)
         }
 
+        fun setNotificationTtsEngineExternal(
+            packageName: String,
+            label: String? = null,
+        ) {
+            instance?.setNotificationTtsEngine(packageName, label)
+        }
+
+        /** Paket mesin notifikasi yang benar-benar dipakai. */
+        fun getActiveNotificationEngineExternal(): String =
+            instance?.getActiveNotificationEngine().orEmpty()
+
         /** Paket mesin TTS yang benar-benar dipakai layanan saat ini. */
         fun getActiveTtsEngineExternal(): String =
             instance?.getActiveTtsEngine().orEmpty()
@@ -316,6 +327,13 @@ class PlaScreenReaderService : AccessibilityService() {
 
     // Pengaturan TTS lanjutan (layar "Teks ke ucapan utama").
     private var ttsEngine = "" // paket mesin TTS, kosong = bawaan sistem
+    // Mesin teks ke ucapan NOTIFIKASI (Ronde 4): mesin kedua yang
+    // khusus membacakan notifikasi. Kosong = ikut mesin utama.
+    private var notifTtsEngine = ""
+    private var notifTts: TextToSpeech? = null
+    private var notifTtsReady = false
+    private var notifEngineLabel: String? = null
+    private var notifFallbackAnnounced = false
     // Mesin yang BENAR-BENAR dipakai layanan (paket yang berhasil
     // di-init), supaya layar "Teks ke ucapan utama" menampilkan
     // mesin aktif yang sebenarnya, bukan hanya pilihan tersimpan.
@@ -400,7 +418,6 @@ class PlaScreenReaderService : AccessibilityService() {
     private var prefListener3: SharedPreferences.OnSharedPreferenceChangeListener? = null
     private var activeCtorEngine3: String = ""
     private var lastProfileLabel3: String = ""
-    private var lastWindowPkg3: String = ""
     private var lastNodeText3: String = ""
     private var lastNodeIndex3: Int = -2
     private var autoRepeatRunnable3: Runnable? = null
@@ -851,6 +868,14 @@ class PlaScreenReaderService : AccessibilityService() {
                 val label = prefs.getString("tts_engine_label", null)
                 applyEngineFromStored3(stored, label)
             }
+            if (key == "notification_tts_engine") {
+                val stored =
+                    prefs.getString("notification_tts_engine", "") ?: ""
+                if (stored != notifTtsEngine) {
+                    notifTtsEngine = stored
+                    initNotifTts()
+                }
+            }
             if (key != null && key.startsWith("f3_")) {
                 loadPrefs()
             }
@@ -1266,6 +1291,9 @@ class PlaScreenReaderService : AccessibilityService() {
                     initTts()
                     return@TextToSpeech
                 }
+                if (notifTtsEngine.isNotBlank() && notifTts == null) {
+                    initNotifTts()
+                }
                 announceAfterInit()
             } else {
                 ttsReady = false
@@ -1548,6 +1576,8 @@ class PlaScreenReaderService : AccessibilityService() {
         notificationVoice = prefs.getBoolean("notification_voice", true)
         readingEnabled = prefs.getBoolean("reading_enabled", false)
         ttsEngine = prefs.getString("tts_engine", "") ?: ""
+        notifTtsEngine =
+            prefs.getString("notification_tts_engine", "") ?: ""
         secondaryLanguageTag = prefs.getString("secondary_language", "en-US") ?: "en-US"
         singleTtsEngine = prefs.getBoolean("single_tts_engine", true)
         duckAudio = prefs.getBoolean("duck_audio", false)
@@ -2010,6 +2040,112 @@ class PlaScreenReaderService : AccessibilityService() {
      * lalu ucapkan "Mesin TTS: <nama>." dengan mesin baru itu
      * sebagai bukti.
      */
+    /** Buat (ulang) mesin teks ke ucapan notifikasi dari pilihan
+     * tersimpan. Mesin dibuat dengan paketnya lewat konstruktor —
+     * cara yang sama dengan mesin utama (bukan setEngineByPackageName
+     * yang tidak menjamin). Kegagalan diumumkan dengan jujur lewat
+     * mesin utama, sekali per keadaan gagal. */
+    private fun initNotifTts() {
+        try {
+            notifTts?.shutdown()
+        } catch (_: Exception) {
+        }
+        notifTts = null
+        notifTtsReady = false
+        if (notifTtsEngine.isBlank()) {
+            return
+        }
+        val pkg = notifTtsEngine
+        try {
+            notifTts = TextToSpeech(
+                this,
+                { status ->
+                    if (status == TextToSpeech.SUCCESS) {
+                        notifTtsReady = true
+                        notifFallbackAnnounced = false
+                        val parts = secondaryLanguageTag.split("-", "_")
+                        val locale = if (parts.size >= 2) {
+                            Locale(parts[0], parts[1])
+                        } else {
+                            Locale(parts[0])
+                        }
+                        try {
+                            val avail = notifTts
+                                ?.isLanguageAvailable(locale) ?: -1
+                            if (avail >= TextToSpeech.LANG_AVAILABLE) {
+                                notifTts?.language = locale
+                            }
+                        } catch (_: Exception) {
+                        }
+                        val label = notifEngineLabel ?: pkg
+                        speak(
+                            "Mesin notifikasi: $label.",
+                            interrupt = false,
+                        )
+                    } else {
+                        notifTtsReady = false
+                        announceNotifFallback(pkg)
+                    }
+                },
+                pkg,
+            )
+        } catch (_: Exception) {
+            notifTtsReady = false
+            announceNotifFallback(pkg)
+        }
+    }
+
+    /** Umumkan sekali bahwa mesin notifikasi tidak bisa dipakai
+     * dan notifikasi dibacakan mesin utama. */
+    private fun announceNotifFallback(pkg: String) {
+        if (notifFallbackAnnounced) {
+            return
+        }
+        notifFallbackAnnounced = true
+        speak(
+            "Mesin notifikasi $pkg tidak bisa dipakai. " +
+                "Notifikasi dibacakan mesin utama.",
+            interrupt = false,
+        )
+    }
+
+    /** Pilih mesin teks ke ucapan notifikasi (dipanggil aplikasi
+     * lewat saluran). Tersimpan di kunci notification_tts_engine —
+     * tempat yang dibaca layanan ini — dan mesin dibuat ulang
+     * saat itu juga. Kosong = ikut mesin utama. */
+    fun setNotificationTtsEngine(packageName: String, label: String? = null) {
+        if (packageName == notifTtsEngine && notifTts != null) {
+            // Pilihan sama dan mesinnya sudah dibuat (mis. sinkron
+            // pengaturan umum dari aplikasi): jangan buat ulang
+            // dan jangan umumkan lagi.
+            return
+        }
+        notifTtsEngine = packageName
+        notifEngineLabel = label?.takeIf { it.isNotBlank() }
+            ?: packageName.takeIf { it.isNotBlank() }
+        notifFallbackAnnounced = false
+        getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString("notification_tts_engine", packageName)
+            .apply()
+        initNotifTts()
+        if (packageName.isBlank()) {
+            speak(
+                "Mesin notifikasi ikut mesin utama.",
+                interrupt = false,
+            )
+        }
+    }
+
+    /** Paket mesin notifikasi yang benar-benar aktif (siap pakai),
+     * "" bila notifikasi memakai mesin utama. */
+    fun getActiveNotificationEngine(): String =
+        if (notifTtsReady && notifTtsEngine.isNotBlank()) {
+            notifTtsEngine
+        } else {
+            ""
+        }
+
     fun setTtsEngine(packageName: String, label: String? = null) {
         if (packageName == ttsEngine && ttsReady) {
             // Mesin sudah yang diminta; umumkan sekali supaya
@@ -2299,6 +2435,35 @@ class PlaScreenReaderService : AccessibilityService() {
                     AudioManager.STREAM_MUSIC
                 },
             )
+        }
+        // Jalur mesin NOTIFIKASI (Ronde 4): ucapan notifikasi yang
+        // diminta memakai suara notifikasi dibacakan mesin kedua
+        // bila pengguna memilihnya dan mesinnya siap. Bila mesin
+        // notifikasi dipilih tetapi belum siap, ucapan jatuh ke
+        // mesin utama di bawah (kegagalannya sudah diumumkan lewat
+        // announceNotifFallback saat pembuatan mesin).
+        if (useNotificationVoice && notificationVoice &&
+            notifTtsReady && notifTts != null
+        ) {
+            val nEngine = notifTts!!
+            try {
+                nEngine.setPitch(
+                    ((pitch + 0.4f) * Menu200.factor(menu200, "pitch", "notif"))
+                        .coerceIn(0.5f, 3.0f),
+                )
+                nEngine.setSpeechRate(
+                    (rate * Menu200.factor(menu200, "rate", "notif"))
+                        .coerceIn(0.25f, 4.0f),
+                )
+            } catch (_: Exception) {
+            }
+            nEngine.speak(
+                clean,
+                mode,
+                params,
+                "pla-notif-" + UUID.randomUUID().toString(),
+            )
+            return
         }
         engine.speak(
             clean,
@@ -2743,7 +2908,12 @@ class PlaScreenReaderService : AccessibilityService() {
                     AccessibilityNodeInfo.ACTION_LONG_CLICK,
                 )
                 if (done) {
-                    playFeedbackSound("longpress")
+                    // Bunyi tekan lama digerbang m200_a_longpress
+                    // (audit Ronde 4: dulu kunci ini tidak pernah
+                    // dibaca sehingga pengaturannya mati).
+                    if (Menu200.on(menu200, "m200_a_longpress")) {
+                        playFeedbackSound("longpress")
+                    }
                     vibrateForEvent("longpress")
                     speak("Klik lama.", interrupt = true)
                 }
@@ -3854,6 +4024,11 @@ class PlaScreenReaderService : AccessibilityService() {
      * supaya ucapan berikutnya/stop dapat memotong di tengah
      * tanpa menunggu potongan panjang selesai. */
     private fun speakChunked3(text: String) {
+        // Audit Ronde 4: speakingLongText dulu tidak pernah
+        // disetel true sehingga jeda bacaan panjang (togglePause
+        // dan tombol volume saat teks panjang) tidak pernah aktif.
+        speakingLongText = true
+        longTextPaused = false
         var first = true
         SpeechChunks.split(text).forEach { part ->
             if (!first && speechPauseMs > 0) {
@@ -3970,6 +4145,20 @@ class PlaScreenReaderService : AccessibilityService() {
             return
         }
         var items = MenuL.buildLabels("action", lmenuRaw("action"))
+        // Audit Ronde 4: showUnavailableActions dulu dimuat tetapi
+        // tidak pernah dipakai. Bila mati, tindakan yang tidak
+        // tersedia untuk elemen fokus disembunyikan dari menu aksi.
+        if (!showUnavailableActions) {
+            val nodeTextNow = node.text?.toString().orEmpty()
+            items = items.filter { label ->
+                when (label) {
+                    "Aktifkan" -> node.isClickable || node.isCheckable
+                    "Salin teks elemen" -> nodeTextNow.isNotBlank()
+                    "Potong" -> node.isEditable
+                    else -> true
+                }
+            }
+        }
         if (expandedFunctions) {
             items = items + listOf("Salin layar", "Baca jam dan baterai")
                 .filter { !items.contains(it) }
@@ -4146,6 +4335,31 @@ class PlaScreenReaderService : AccessibilityService() {
                         speak("Semua salinan dihapus.", interrupt = true)
                     }
                     choice == "Salin layar" -> copyScreenText()
+                    choice == "Salin teks elemen" -> copyFocusedText()
+                    choice == "Eja ucapan terakhir" -> {
+                        if (lastSpokenText.isBlank()) {
+                            speak(
+                                "Belum ada ucapan terakhir.",
+                                interrupt = true,
+                            )
+                        } else {
+                            speak(
+                                lastSpokenText.map { it.toString() }
+                                    .joinToString(" "),
+                                interrupt = true,
+                            )
+                        }
+                    }
+                    choice == "Ulangi ucapan terakhir" -> {
+                        if (lastSpokenText.isBlank()) {
+                            speak(
+                                "Belum ada ucapan terakhir.",
+                                interrupt = true,
+                            )
+                        } else {
+                            speak(lastSpokenText, interrupt = true)
+                        }
+                    }
                     choice == "Baca teks elemen" -> {
                         val node = synchronized(nodeLock) {
                             nodeList.getOrNull(focusIndex)
@@ -4432,6 +4646,8 @@ class PlaScreenReaderService : AccessibilityService() {
 
     /** Bersihkan: hentikan ucapan, tutup menu, kembalikan fokus. */
     private fun clearAll() {
+        speakingLongText = false
+        longTextPaused = false
         tts?.stop()
         closeMenu(silent = true)
         focusIndex = -1
@@ -4467,6 +4683,18 @@ class PlaScreenReaderService : AccessibilityService() {
                     gate == null || Menu200.on(menu200, gate)
                 },
         )
+        // Tindakan papan klip tambahan (audit Ronde 4): gerbang
+        // m200_c_copy / m200_c_spelllast / m200_c_repeatlast dulu
+        // tidak pernah dibaca — tindakannya tidak pernah muncul.
+        if (Menu200.on(menu200, "m200_c_copy")) {
+            items.add("Salin teks elemen")
+        }
+        if (Menu200.on(menu200, "m200_c_spelllast")) {
+            items.add("Eja ucapan terakhir")
+        }
+        if (Menu200.on(menu200, "m200_c_repeatlast")) {
+            items.add("Ulangi ucapan terakhir")
+        }
         items.add("Tutup menu")
         openMenu(MenuKind.CLIPBOARD, items, "Menu papan klip")
     }

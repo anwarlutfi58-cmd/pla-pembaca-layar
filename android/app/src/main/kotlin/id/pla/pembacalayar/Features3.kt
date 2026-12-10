@@ -790,32 +790,11 @@ object Features3 {
         }
         return t.replace(Regex(" +"), " ").trim()
     }
-    fun nameEmojiFull(t: String): String = t
-        .replace("\uD83D\uDE00", " wajah tersenyum lebar ")
-        .replace("\uD83D\uDE02", " wajah tertawa sampai menangis ")
-        .replace("\uD83D\uDE0A", " wajah tersenyum malu ")
-        .replace("\uD83D\uDE0D", " wajah tersenyum dengan mata hati ")
-        .replace("\uD83D\uDE22", " wajah menangis ")
-        .replace("\uD83D\uDE2D", " wajah menangis keras ")
-        .replace("\uD83D\uDE31", " wajah terkejut ")
-        .replace("\uD83D\uDE4F", " tangan berdoa ")
-        .replace("\uD83D\uDC4D", " jempol ke atas ")
-        .replace("\uD83D\uDC4E", " jempol ke bawah ")
-        .replace("\uD83D\uDC4B", " tangan melambai ")
-        .replace("\uD83D\uDC49", " tangan menunjuk ke kanan ")
-        .replace("\u2764\uFE0F", " hati merah ").replace("\u2764", " hati merah ")
-        .replace("\uD83D\uDD25", " api ")
-        .replace("\u2B50", " bintang ")
-        .replace("\u2705", " tanda centang hijau ")
-        .replace("\u274C", " tanda silang merah ")
-        .replace("\u26A0\uFE0F", " tanda peringatan ").replace("\u26A0", " tanda peringatan ")
-        .replace("\uD83C\uDF89", " pesta confetti ")
-        .replace("\uD83D\uDCCC", " pin penanda ")
-        .replace("\uD83D\uDCF1", " telepon genggam ")
-        .replace("\uD83D\uDCB0", " kantong uang ")
-        .replace("\uD83D\uDE97", " mobil ")
-        .replace("\uD83C\uDFE0", " rumah ")
-        .replace("\uD83C\uDF7D\uFE0F", " piring dan garpu ").replace("\u2615", " kopi ")
+    /** Nama emoji lengkap: didelegasikan ke EmojiText (tabel
+     * CLDR Bahasa Indonesia + nama kurasi deskriptif) — cakupan
+     * seluruh emoji, rangkaian ZWJ/bendera/keycap utuh, dan
+     * tidak ada emoji yang dibuang diam-diam. */
+    fun nameEmojiFull(t: String): String = EmojiText.nameAll(t)
 
     // ---------- hitung + cari ----------
     fun countWords(text: String): Int =

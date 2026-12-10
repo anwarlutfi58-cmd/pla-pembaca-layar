@@ -157,7 +157,7 @@ class _ShortcutSettingsScreenState extends State<ShortcutSettingsScreen> {
           subtitle: 'Tekan lama volume atas saat layar terkunci membacakan jam.',
         ),
         const JieshuoRow(
-          title: 'Long press volume naik saat layar terkunci',
+          title: 'Tekan lama volume naik saat layar terkunci',
           value: 'Timer',
           subtitle: 'Membacakan jam dan baterai saat ini.',
         ),

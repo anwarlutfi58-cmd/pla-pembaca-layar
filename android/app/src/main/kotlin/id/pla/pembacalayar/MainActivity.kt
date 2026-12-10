@@ -186,6 +186,24 @@ class MainActivity : FlutterActivity() {
                     PlaScreenReaderService.setTtsEngineExternal(value, label)
                     result.success(null)
                 }
+                "setNotificationTtsEngine" -> {
+                    val value = call.argument<String>("package") ?: ""
+                    val label = call.argument<String>("label")
+                    // Simpan dulu ke preferensi layanan (sama seperti
+                    // mesin utama), lalu teruskan ke instance.
+                    prefs().edit()
+                        .putString("notification_tts_engine", value)
+                        .apply()
+                    PlaScreenReaderService
+                        .setNotificationTtsEngineExternal(value, label)
+                    result.success(null)
+                }
+                "getActiveNotificationEngine" -> {
+                    result.success(
+                        PlaScreenReaderService
+                            .getActiveNotificationEngineExternal(),
+                    )
+                }
                 "getTtsEngineStatus" -> {
                     result.success(
                         PlaScreenReaderService.getTtsEngineStatusExternal(),

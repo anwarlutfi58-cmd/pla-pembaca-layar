@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:pla_pembaca_layar/models/number_choices.dart';
 import 'package:pla_pembaca_layar/models/reader_settings.dart';
+import 'package:pla_pembaca_layar/screens/number_choice_screen.dart';
 import 'package:pla_pembaca_layar/screens/settings_apply.dart';
 import 'package:pla_pembaca_layar/services/reader_channel.dart';
 import 'package:pla_pembaca_layar/widgets/jieshuo_list.dart';
@@ -140,50 +142,59 @@ class _TtsPrimaryScreenState extends State<TtsPrimaryScreen> {
     }
   }
 
-  Future<void> _editRate() async {
-    final double? next = await showNumberEditor(
-      context,
-      title: 'Kecepatan teks ke ucapan',
-      current: settings.rate,
-      min: 0.5,
-      max: 2.0,
-      divisions: 15,
-      format: (double value) => '${(value * 100).round()}',
+
+  Future<int?> _pickNumber({
+    required String title,
+    required List<int> numbers,
+    required int selected,
+    String? subtitle,
+  }) async {
+    return Navigator.of(context).push<int>(
+      MaterialPageRoute<int>(
+        builder: (BuildContext c) => NumberChoiceScreen(
+          title: title,
+          numbers: numbers,
+          selected: selected,
+          subtitle: subtitle,
+        ),
+      ),
     );
-    if (next != null) {
-      settings.rate = next;
+  }
+
+  Future<void> _editRate() async {
+    final int? n = await _pickNumber(
+      title: 'Kecepatan teks ke ucapan',
+      numbers: NumberChoices.hundred,
+      selected: NumberChoices.rateToNumber(settings.rate),
+    );
+    if (n != null) {
+      settings.rate = NumberChoices.rateToInternal(n);
       await _save();
     }
   }
 
   Future<void> _editVolume() async {
-    final double? next = await showNumberEditor(
-      context,
+    final int? n = await _pickNumber(
       title: 'Volume teks ke ucapan',
-      current: settings.volume,
-      min: 0.1,
-      max: 1.0,
-      divisions: 9,
-      format: (double value) => '${(value * 100).round()}',
+      numbers: NumberChoices.hundred,
+      selected: NumberChoices.volumeToNumber(settings.volume),
+      subtitle: 'Volume suara bacaan layanan. '
+          'Terpisah dari Volume musik.',
     );
-    if (next != null) {
-      settings.volume = next;
+    if (n != null) {
+      settings.volume = NumberChoices.volumeToInternal(n);
       await _save();
     }
   }
 
   Future<void> _editPitch() async {
-    final double? next = await showNumberEditor(
-      context,
+    final int? n = await _pickNumber(
       title: 'Nada teks ke ucapan',
-      current: settings.pitch,
-      min: 0.5,
-      max: 1.5,
-      divisions: 10,
-      format: (double value) => '${(value * 100).round()}',
+      numbers: NumberChoices.pitchNumbers,
+      selected: NumberChoices.pitchToNumber(settings.pitch),
     );
-    if (next != null) {
-      settings.pitch = next;
+    if (n != null) {
+      settings.pitch = NumberChoices.pitchToInternal(n);
       await _save();
     }
   }
@@ -284,10 +295,10 @@ class _TtsPrimaryScreenState extends State<TtsPrimaryScreen> {
   @override
   Widget build(BuildContext context) {
     return JieshuoPage(
-      title: 'Utama',
+      title: 'Teks ke ucapan utama',
       children: <Widget>[
         JieshuoRow(
-          title: 'Pilih mesin tts',
+          title: 'Pilih mesin teks ke ucapan',
           value: _engineLabel,
           selected: true,
           onTap: _pickEngine,
@@ -327,7 +338,7 @@ class _TtsPrimaryScreenState extends State<TtsPrimaryScreen> {
         ),
         JieshuoRow(
           title: 'Gunakan mesin TTS tunggal:',
-          subtitle: 'Semua konten menggunakan tts utama.',
+          subtitle: 'Semua konten menggunakan mesin utama.',
           checked: settings.singleTtsEngine,
           onChecked: (bool value) {
             settings.singleTtsEngine = value;

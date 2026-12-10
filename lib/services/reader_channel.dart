@@ -179,6 +179,26 @@ class ReaderChannel {
         <String, dynamic>{'package': packageName, 'label': label});
   }
 
+  /// Pilih mesin teks ke ucapan NOTIFIKASI (kosong = ikut utama).
+  static Future<void> setNotificationTtsEngine(String packageName,
+      {String? label}) async {
+    await _channel.invokeMethod<void>(
+        'setNotificationTtsEngine',
+        <String, dynamic>{'package': packageName, 'label': label});
+  }
+
+  /// Paket mesin notifikasi yang benar-benar aktif di layanan
+  /// (kosong = notifikasi memakai mesin utama).
+  static Future<String> getActiveNotificationEngine() async {
+    try {
+      final String? value = await _channel
+          .invokeMethod<String>('getActiveNotificationEngine');
+      return value ?? '';
+    } on PlatformException {
+      return '';
+    }
+  }
+
   /// Status mesin TTS dari layanan: 'running' (layanan berjalan),
   /// 'active' (paket yang BENAR-BENAR dipakai layanan, kosong =
   /// bawaan sistem), 'requested' (paket tersimpan yang diminta).

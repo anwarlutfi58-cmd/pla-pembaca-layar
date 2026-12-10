@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:pla_pembaca_layar/models/number_choices.dart';
 import 'package:pla_pembaca_layar/models/reader_settings.dart';
+import 'package:pla_pembaca_layar/screens/number_choice_screen.dart';
 import 'package:pla_pembaca_layar/services/reader_channel.dart';
 
 
@@ -67,59 +69,84 @@ class _SettingsScreenState extends State<SettingsScreen> {
         padding: const EdgeInsets.all(20),
         children: <Widget>[
           _sectionTitle(context, 'Kecepatan bicara'),
-          // Penggeser tanpa bungkus Semantics berlabel: penggeser
-          // mengumumkan nilainya sendiri satu kali.
-          Slider(
-              value: settings.rate,
-              min: 0.5,
-              max: 2.0,
-              divisions: 15,
-              label: settings.rate.toStringAsFixed(1),
-              onChanged: (double value) {
-                setState(() {
-                  settings.rate = value;
-                });
-              },
-              onChangeEnd: (_) => _apply(),
+          ListTile(
+            title: const Text('Kecepatan bicara'),
+            subtitle: Text(
+              'Angka ${NumberChoices.rateToNumber(settings.rate)} '
+              'dari 1 sampai 100. Ketuk untuk memilih angka.',
             ),
-          Text(
-            'Saat ini: ${settings.rate.toStringAsFixed(1)} kali '
-            '(0,5 lambat, 1,0 normal, 2,0 cepat)',
-            style: Theme.of(context).textTheme.bodyMedium,
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () async {
+              final int? n = await Navigator.of(context).push<int>(
+                MaterialPageRoute<int>(
+                  builder: (BuildContext c) => NumberChoiceScreen(
+                    title: 'Kecepatan bicara',
+                    numbers: NumberChoices.hundred,
+                    selected: NumberChoices.rateToNumber(settings.rate),
+                    subtitle: 'Volume ini untuk suara bacaan. '
+                        'Ketuk satu angka untuk langsung memakai.',
+                  ),
+                ),
+              );
+              if (n != null) {
+                settings.rate = NumberChoices.rateToInternal(n);
+                await _apply();
+              }
+            },
           ),
           _sectionTitle(context, 'Nada suara'),
-          Slider(
-              value: settings.pitch,
-              min: 0.5,
-              max: 1.5,
-              divisions: 10,
-              label: settings.pitch.toStringAsFixed(1),
-              onChanged: (double value) {
-                setState(() {
-                  settings.pitch = value;
-                });
-              },
-              onChangeEnd: (_) => _apply(),
+          ListTile(
+            title: const Text('Nada suara'),
+            subtitle: Text(
+              'Angka ${NumberChoices.pitchToNumber(settings.pitch)} '
+              'dari 50 sampai 150 (100 = normal). Ketuk untuk memilih.',
             ),
-          Text(
-            'Saat ini: ${settings.pitch.toStringAsFixed(1)} '
-            '(0,5 rendah, 1,0 normal, 1,5 tinggi)',
-            style: Theme.of(context).textTheme.bodyMedium,
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () async {
+              final int? n = await Navigator.of(context).push<int>(
+                MaterialPageRoute<int>(
+                  builder: (BuildContext c) => NumberChoiceScreen(
+                    title: 'Nada suara',
+                    numbers: NumberChoices.pitchNumbers,
+                    selected:
+                        NumberChoices.pitchToNumber(settings.pitch),
+                  ),
+                ),
+              );
+              if (n != null) {
+                settings.pitch = NumberChoices.pitchToInternal(n);
+                await _apply();
+              }
+            },
           ),
-          _sectionTitle(context, 'Volume suara'),
-          Slider(
-              value: settings.volume,
-              min: 0.1,
-              max: 1.0,
-              divisions: 9,
-              label: '${(settings.volume * 100).round()} persen',
-              onChanged: (double value) {
-                setState(() {
-                  settings.volume = value;
-                });
-              },
-              onChangeEnd: (_) => _apply(),
+          _sectionTitle(context, 'Volume teks ke ucapan'),
+          ListTile(
+            title: const Text('Volume teks ke ucapan'),
+            subtitle: Text(
+              'Angka ${NumberChoices.volumeToNumber(settings.volume)} '
+              'dari 1 sampai 100. Ini volume suara bacaan, '
+              'bukan volume musik.',
             ),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () async {
+              final int? n = await Navigator.of(context).push<int>(
+                MaterialPageRoute<int>(
+                  builder: (BuildContext c) => NumberChoiceScreen(
+                    title: 'Volume teks ke ucapan',
+                    numbers: NumberChoices.hundred,
+                    selected:
+                        NumberChoices.volumeToNumber(settings.volume),
+                    subtitle: 'Volume suara bacaan layanan. '
+                        'Terpisah dari Volume musik.',
+                  ),
+                ),
+              );
+              if (n != null) {
+                settings.volume = NumberChoices.volumeToInternal(n);
+                await _apply();
+              }
+            },
+          ),
           _sectionTitle(context, 'Bahasa suara'),
           ...ReaderSettings.languages.map(
             (String code) => RadioListTile<String>(

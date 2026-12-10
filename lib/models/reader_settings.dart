@@ -20,6 +20,8 @@ class ReaderSettings {
   static const String _keyNotificationVoice = 'notification_voice';
   static const String _keyDisclosureAccepted = 'disclosure_accepted';
   static const String _keyTtsEngine = 'tts_engine';
+  static const String _keyNotificationTtsEngine =
+      'notification_tts_engine';
   static const String _keySecondaryLanguage = 'secondary_language';
   static const String _keySingleTtsEngine = 'single_tts_engine';
   static const String _keyDuckAudio = 'duck_audio';
@@ -159,6 +161,10 @@ class ReaderSettings {
   /// Paket mesin TTS utama yang dipilih. Kosong berarti mesin bawaan
   /// sistem (yang dipilih di Pengaturan TTS sistem).
   String ttsEngine;
+
+  /// Mesin teks ke ucapan khusus notifikasi (paket, kosong =
+  /// ikut mesin utama).
+  String notificationTtsEngine;
 
   /// Bahasa TTS sekunder, dipakai untuk suara notifikasi bila suara
   /// notifikasi berbeda dihidupkan dan mesin TTS tunggal dimatikan.
@@ -367,6 +373,7 @@ class ReaderSettings {
     this.notificationVoice = true,
     this.disclosureAccepted = false,
     this.ttsEngine = '',
+    this.notificationTtsEngine = '',
     this.secondaryLanguage = 'en-US',
     this.singleTtsEngine = true,
     this.duckAudio = false,
@@ -456,6 +463,8 @@ class ReaderSettings {
       notificationVoice: prefs.getBool(_keyNotificationVoice) ?? true,
       disclosureAccepted: prefs.getBool(_keyDisclosureAccepted) ?? false,
       ttsEngine: prefs.getString(_keyTtsEngine) ?? '',
+      notificationTtsEngine:
+          prefs.getString(_keyNotificationTtsEngine) ?? '',
       secondaryLanguage:
           prefs.getString(_keySecondaryLanguage) ?? 'en-US',
       singleTtsEngine: prefs.getBool(_keySingleTtsEngine) ?? true,
@@ -576,6 +585,8 @@ class ReaderSettings {
     await prefs.setBool(_keyNotificationVoice, notificationVoice);
     await prefs.setBool(_keyDisclosureAccepted, disclosureAccepted);
     await prefs.setString(_keyTtsEngine, ttsEngine);
+    await prefs.setString(
+        _keyNotificationTtsEngine, notificationTtsEngine);
     await prefs.setString(_keySecondaryLanguage, secondaryLanguage);
     await prefs.setBool(_keySingleTtsEngine, singleTtsEngine);
     await prefs.setBool(_keyDuckAudio, duckAudio);
