@@ -4,18 +4,29 @@
 
   - feedbackType spoken: layanan ini membacakan layar dengan suara.
   - flagRequestTouchExplorationMode: sentuhan menjelajah layar
-    (elemen di bawah jari dibacakan).
-  - flagRetrieveInteractiveWindows: layanan bisa membaca isi jendela.
+    (elemen di bawah jari dibacakan). Kemampuan ini hanya berlaku
+    bila canRequestTouchExplorationMode = true (dokumentasi resmi
+    AccessibilityServiceInfo).
+  - flagRetrieveInteractiveWindows: layanan bisa membaca isi SEMUA
+    jendela, termasuk bilah navigasi SystemUI (tombol Kembali,
+    Beranda, Aplikasi Terakhir) — Ronde 5.
   - flagIncludeNotImportantViews: elemen yang ditandai "tidak penting"
     tetap dibaca, supaya aplikasi yang kurang aksesibel tetap bisa
     dipakai.
   - flagReportViewIds: ID tampilan dilaporkan, membantu pelacakan.
   - canPerformGestures: layanan boleh melakukan gerakan sistem
     (kembali, Beranda, gulir).
+
+  Ronde 5: jenis peristiwa hover (typeViewHoverEnter/Exit) dan
+  fokus aksesibilitas WAJIB didaftarkan — tanpa itu sistem tidak
+  mengirim peristiwa jelajah sentuh ke layanan, dan elemen di
+  bawah jari tidak pernah dibacakan. notificationTimeout = 0:
+  jeda antar peristiwa sejenis tidak boleh menunda pengumuman
+  fokus awal jendela baru.
 -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/accessibility_service_description"
-    android:accessibilityEventTypes="typeWindowStateChanged|typeViewFocused|typeViewClicked|typeViewSelected|typeViewTextChanged|typeViewScrolled|typeWindowContentChanged|typeNotificationStateChanged|typeTouchExplorationGestureStart|typeTouchExplorationGestureEnd"
+    android:accessibilityEventTypes="typeWindowStateChanged|typeViewFocused|typeViewClicked|typeViewSelected|typeViewTextChanged|typeViewScrolled|typeWindowContentChanged|typeNotificationStateChanged|typeTouchExplorationGestureStart|typeTouchExplorationGestureEnd|typeViewHoverEnter|typeViewHoverExit|typeViewAccessibilityFocused|typeViewAccessibilityFocusCleared|typeTouchInteractionStart|typeTouchInteractionEnd|typeGestureDetectionStart|typeGestureDetectionEnd|typeWindowsChanged"
     android:accessibilityFeedbackType="feedbackSpoken"
     android:accessibilityFlags="flagDefault|flagReportViewIds|flagRetrieveInteractiveWindows|flagIncludeNotImportantViews|flagRequestTouchExplorationMode|flagRequestFilterKeyEvents"
     android:canRetrieveWindowContent="true"
@@ -23,4 +34,4 @@
     android:canPerformGestures="true"
     android:canRequestFilterKeyEvents="true"
     android:settingsActivity="id.pla.pembacalayar.MainActivity"
-    android:notificationTimeout="100" />
+    android:notificationTimeout="0" />

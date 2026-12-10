@@ -14,6 +14,16 @@ void main() {
     expect(GestureTheme.assignableFunctions, contains(GestureTheme.volumeDown));
     expect(GestureTheme.assignableFunctions, contains(GestureTheme.pauseResume));
   });
+  test('ronde 5 lapisan 1: kanan next, kiri prev di tema Dart', () {
+    expect(GestureTheme.defaultMapping['swipe_right'],
+        GestureTheme.itemNext);
+    expect(GestureTheme.defaultMapping['swipe_left'],
+        GestureTheme.itemPrev);
+    expect(GestureTheme.defaultMapping['swipe_down'],
+        GestureTheme.navNext);
+    expect(GestureTheme.defaultMapping['swipe_up'],
+        GestureTheme.navPrev);
+  });
   test('tidak ada fungsi hantu asisten suara', () {
     expect(GestureTheme.functionLabels.values,
         isNot(contains('Asisten suara')));

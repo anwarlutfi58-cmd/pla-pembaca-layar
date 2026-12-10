@@ -272,11 +272,11 @@ class PlaScreenReaderService : AccessibilityService() {
 
         fun goBackExternal() {
             instance?.playFeedbackSound("back")
-            instance?.performGlobalAction(GLOBAL_ACTION_BACK)
+            instance?.doGlobalAction("back")
         }
 
         fun goHomeExternal() {
-            instance?.performGlobalAction(GLOBAL_ACTION_HOME)
+            instance?.doGlobalAction("home")
         }
     }
 
@@ -541,6 +541,35 @@ class PlaScreenReaderService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
+        // Ronde 5 (cacat 2): tegaskan konfigurasi layanan secara
+        // program — jenis peristiwa hover + fokus aksesibilitas
+        // dan bendera jelajah sentuh + ambil semua jendela —
+        // supaya tidak bergantung hanya pada XML. Pola rujukan:
+        // dokumentasi AccessibilityServiceInfo (lihat
+        // REFERENCES5.md). Nilai maskernya satu sumber di
+        // ServiceConfig5 dan diuji di Round5ServiceTest.
+        try {
+            val info = serviceInfo
+            info.eventTypes = ServiceConfig5.eventTypes
+            info.feedbackType =
+                android.accessibilityservice.AccessibilityServiceInfo
+                    .FEEDBACK_SPOKEN
+            info.notificationTimeout =
+                ServiceConfig5.NOTIFICATION_TIMEOUT_MS.toLong()
+            info.flags = info.flags or
+                android.accessibilityservice.AccessibilityServiceInfo
+                    .FLAG_REQUEST_TOUCH_EXPLORATION_MODE or
+                android.accessibilityservice.AccessibilityServiceInfo
+                    .FLAG_RETRIEVE_INTERACTIVE_WINDOWS or
+                android.accessibilityservice.AccessibilityServiceInfo
+                    .FLAG_REPORT_VIEW_IDS or
+                android.accessibilityservice.AccessibilityServiceInfo
+                    .FLAG_INCLUDE_NOT_IMPORTANT_VIEWS or
+                android.accessibilityservice.AccessibilityServiceInfo
+                    .FLAG_REQUEST_FILTER_KEY_EVENTS
+            serviceInfo = info
+        } catch (_: Exception) {
+        }
         loadPrefs()
         // PERBAIKAN DARURAT: begitu layanan tersambung, membaca
         // langsung NYALA dan disimpan. Jangan pernah biarkan HP dalam
@@ -1345,35 +1374,51 @@ class PlaScreenReaderService : AccessibilityService() {
     }
 
     /**
-     * Ucapan sesudah TTS siap: pesan kegagalan mesin dulu (bila ada),
-     * lalu nama mesin yang baru dipakai, lalu "PLA Pembaca Layar
-     * aktif." — diantrekan, bukan saling memotong.
+     * Ucapan sesudah TTS siap (Ronde 5, cacat 5): ketetapan Lutfi
+     * adalah HANYA satu kalimat — "PLA Pembaca Layar aktif".
+     * Pesan kegagalan mesin dan nama mesin TIDAK lagi diucapkan di
+     * jalur nyala ini (dulu keduanya ikut terucap sebelum kalimat
+     * aktif); keduanya dibuang diam-diam di sini dan tetap
+     * diucapkan hanya bila pengguna sendiri mengganti mesin lewat
+     * Pengaturan (jalur setTtsEngine).
      */
     private fun announceAfterInit() {
-        var first = true
-        pendingFallbackMessage?.let { message ->
-            pendingFallbackMessage = null
-            speak(message, interrupt = true)
-            first = false
-        }
-        pendingEngineLabel?.let { label ->
-            pendingEngineLabel = null
-            speak("Mesin TTS: $label.", interrupt = first)
-            first = false
-        }
-        announceActivationIfNeeded(interrupt = first)
+        pendingFallbackMessage = null
+        pendingEngineLabel = null
+        announceActivationIfNeeded(interrupt = true)
     }
 
-    /** Ucapkan "PLA Pembaca Layar aktif" sekali saja, sesudah TTS
-     * siap. Bila dipanggil sebelum TTS siap, tidak ada yang
-     * diucapkan — pemanggil dari initTts hanya berjalan sesudah
-     * TTS siap, jadi layanan tidak pernah hidup tanpa suara. */
+    /** Ucapkan teks nyala persis sekali saja, sesudah TTS siap.
+     * Bila dipanggil sebelum TTS siap, tidak ada yang diucapkan —
+     * pemanggil dari initTts hanya berjalan sesudah TTS siap, jadi
+     * layanan tidak pernah hidup tanpa suara. */
     private fun announceActivationIfNeeded(interrupt: Boolean = true) {
         if (activationAnnounced || !ttsReady) {
             return
         }
         activationAnnounced = true
-        speak("PLA Pembaca Layar aktif.", interrupt = interrupt)
+        speak(LifecycleSpeech.ON_TEXT, interrupt = interrupt)
+    }
+
+    /** Pengumuman mati (Ronde 5, cacat 5): diucapkan dari
+     * onUnbind — jalur terakhir yang masih hidup sebelum
+     * onDestroy, saat sistem melepas layanan karena pengguna
+     * mematikannya di Pengaturan (pola siklus hidup resmi
+     * AccessibilityService, lihat REFERENCES5.md). Mesin TTS
+     * adalah milik layanan sendiri, jadi di onUnbind ia masih
+     * tersambung; onDestroy menunda pematiannya sesaat supaya
+     * kalimat ini selesai terucap (lihat deactivationAnnounced). */
+    private var deactivationAnnounced = false
+
+    override fun onUnbind(intent: Intent?): Boolean {
+        if (!deactivationAnnounced) {
+            deactivationAnnounced = true
+            try {
+                speak(LifecycleSpeech.OFF_TEXT, interrupt = true)
+            } catch (_: Exception) {
+            }
+        }
+        return super.onUnbind(intent)
     }
 
     /** Bunyi gamelan sekali sebagai tanda layanan hidup, dipakai
@@ -1463,9 +1508,30 @@ class PlaScreenReaderService : AccessibilityService() {
         } catch (_: Exception) {
         }
         cancelLongPress()
-        tts?.stop()
-        tts?.shutdown()
-        tts = null
+        if (deactivationAnnounced) {
+            // Ronde 5 (cacat 5): kalimat "non aktif" yang diucapkan
+            // di onUnbind tidak boleh terpotong pematian mesin di
+            // sini — tunda pematian mesin 2,5 detik lewat Handler
+            // BARU (mainHandler di atas sudah dibersihkan
+            // panggil-baliknya). Mesin TTS adalah sambungan ke
+            // layanan mesin ucapan, bukan milik proses ini, jadi
+            // ucapan yang sudah dikirim tetap diputar sistem walau
+            // layanan aksesibilitas ini berhenti.
+            val engine = tts
+            tts = null
+            if (engine != null) {
+                Handler(Looper.getMainLooper()).postDelayed({
+                    try {
+                        engine.shutdown()
+                    } catch (_: Exception) {
+                    }
+                }, 2500)
+            }
+        } else {
+            tts?.stop()
+            tts?.shutdown()
+            tts = null
+        }
         toneGen?.release()
         toneGen = null
         try {
@@ -2500,6 +2566,47 @@ class PlaScreenReaderService : AccessibilityService() {
         }
         when (event.eventType) {
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {
+                // Ronde 5 (cacat 3): umumkan fokus awal jendela baru
+                // DARI PERISTIWA INI SENDIRI, seketika — jangan
+                // menunggu pembangunan ulang daftar elemen (daftar
+                // dibangun di latar sesudahnya). Sumber peristiwa
+                // adalah pintu isi jendela menurut dokumentasi
+                // resmi; labelnya diambil lewat
+                // WindowAnnouncement.immediateLabel yang memang
+                // tidak menerima daftar elemen. Fokus internal
+                // disetel ulang untuk jendela baru supaya usap
+                // pertama berangkat dari awal urutan baca.
+                val srcNode = try {
+                    event.source
+                } catch (_: Exception) {
+                    null
+                }
+                val srcLabel = srcNode?.let { nodeText(it) }
+                val immediate = WindowAnnouncement.immediateLabel(
+                    event.text.map { it.toString() }, srcLabel,
+                )
+                focusIndex = -1
+                // Jendela baru: riwayat anti-ulang speakNode juga
+                // disetel ulang, supaya elemen pertama jendela baru
+                // tidak tertelan penyaring pengulangan jendela lama.
+                lastNodeText3 = ""
+                lastNodeIndex3 = -1
+                if (srcNode != null && srcLabel != null) {
+                    try {
+                        srcNode.performAction(
+                            AccessibilityNodeInfo
+                                .ACTION_ACCESSIBILITY_FOCUS,
+                        )
+                    } catch (_: Exception) {
+                    }
+                    speakNode(srcNode, interrupt = true)
+                    try {
+                        srcNode.recycle()
+                    } catch (_: Exception) {
+                    }
+                } else if (immediate != null) {
+                    speak(immediate, interrupt = true)
+                }
                 rebuildNodesAsync()
                 val winPkg3 = event.packageName?.toString().orEmpty()
                 if (winPkg3.isNotBlank() && winPkg3 != currentWindowPkg3) {
@@ -2552,23 +2659,34 @@ class PlaScreenReaderService : AccessibilityService() {
                     reconcileActiveForContext(announce = false)
                 }
                 val title = event.text.joinToString(" ").trim()
-                if (announceWindowTitle &&
+                // Judul jendela hanya diucapkan bila fokus awal
+                // tidak bisa diumumkan dari peristiwa (Ronde 5,
+                // cacat 3): judul tidak boleh memotong atau
+                // menggantikan pengumuman fokus awal.
+                if (immediate == null && announceWindowTitle &&
                     Menu200.on(menu200, "m200_a_window") &&
                     title.isNotBlank()
                 ) {
                     speak("Layar $title.", interrupt = true)
                 }
-                // Pengalihan jendela otomatis: baca elemen pertama
-                // jendela baru. Baca layar otomatis: bacakan seluruh
-                // layar jendela baru.
+                // Pengalihan jendela otomatis: elemen pertama
+                // jendela baru — sudah diumumkan dari peristiwa di
+                // atas bila sumbernya ada; bila tidak ada, tunggu
+                // daftar baru selesai dibangun (bukan daftar basi
+                // jendela lama). Baca layar otomatis: bacakan
+                // seluruh layar jendela baru.
                 if (autoReadScreen) {
                     readWholeScreen()
-                } else if (autoWindowSwitch) {
-                    val nodes = synchronized(nodeLock) { nodeList.toList() }
-                    if (nodes.isNotEmpty()) {
-                        focusIndex = 0
-                        speakNode(nodes[0], interrupt = true)
-                    }
+                } else if (autoWindowSwitch && srcNode == null) {
+                    mainHandler.postDelayed({
+                        val nodes = synchronized(nodeLock) {
+                            nodeList.toList()
+                        }
+                        if (nodes.isNotEmpty() && readingEnabled) {
+                            focusIndex = 0
+                            speakNode(nodes[0], interrupt = true)
+                        }
+                    }, 350)
                 }
             }
             AccessibilityEvent.TYPE_VIEW_HOVER_ENTER -> {
@@ -2580,6 +2698,25 @@ class PlaScreenReaderService : AccessibilityService() {
                 lastHoveredNode?.recycle()
                 lastHoveredNode = node
                 lastHoverTimeMs = SystemClock.uptimeMillis()
+                // Ronde 5 (cacat 2): inti jelajah sentuh menurut
+                // model TouchExplorer TalkBack — elemen di bawah
+                // jari DIBERI fokus aksesibilitas, indeks fokus
+                // internal DISINKRONKAN ke elemen itu (tanpa ini
+                // usap berikutnya berangkat dari posisi basi dan
+                // terasa mundur — cacat 1), lalu elemen itu
+                // DIBACAKAN. Dulu cabang ini hanya menyimpan node
+                // dan menjadwalkan klik lama: tidak ada satu pun
+                // ucapan, jadi layar terasa "nggak mau" disentuh.
+                try {
+                    node.performAction(
+                        AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS,
+                    )
+                } catch (_: Exception) {
+                }
+                syncFocusIndexTo(node)
+                if (!singleTapActivate) {
+                    speakNode(node, interrupt = true)
+                }
                 // Ketuk sekali untuk mengaktifkan: sentuhan pertama
                 // pada elemen langsung mengaktifkannya.
                 if (singleTapActivate) {
@@ -2601,6 +2738,30 @@ class PlaScreenReaderService : AccessibilityService() {
                 if (exploreLiftActivate) {
                     scheduleLongPress(node)
                 }
+            }
+            AccessibilityEvent.TYPE_VIEW_HOVER_EXIT -> {
+                // Jari meninggalkan elemen: batalkan klik lama yang
+                // terjadwal untuk elemen itu (Ronde 5, cacat 2).
+                cancelLongPress()
+            }
+            AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED -> {
+                // Fokus aksesibilitas berpindah oleh sistem (dari
+                // jelajah sentuh, aplikasi, atau layanan lain):
+                // sinkronkan indeks internal lalu bacakan elemen
+                // itu (Ronde 5, cacat 1 + 2). Pengulangan ucapan
+                // untuk elemen yang sama dicegah speakNode.
+                val node = event.source ?: return
+                syncFocusIndexTo(node)
+                speakNode(node, interrupt = true)
+                try {
+                    node.recycle()
+                } catch (_: Exception) {
+                }
+            }
+            AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUS_CLEARED -> {
+                // Fokus aksesibilitas hilang: jangan biarkan indeks
+                // internal menunjuk elemen yang sudah tidak fokus.
+                focusIndex = -1
             }
             AccessibilityEvent.TYPE_TOUCH_EXPLORATION_GESTURE_START -> {
                 playFeedbackSound("gesture")
@@ -2675,6 +2836,7 @@ class PlaScreenReaderService : AccessibilityService() {
                     vibrateForEvent("click")
                 }
                 val node = event.source ?: return
+                syncFocusIndexTo(node)
                 speakNode(node, interrupt = true)
             }
             AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED -> {
@@ -2933,6 +3095,21 @@ class PlaScreenReaderService : AccessibilityService() {
     // Daftar elemen (dihitung di benang latar)
     // ------------------------------------------------------------------
 
+    /** Sinkronkan [focusIndex] ke posisi [node] di daftar elemen
+     * (Ronde 5, cacat 1). AccessibilityNodeInfo.equals membandingkan
+     * jendela + id simpul sumber, jadi salinan simpul yang sama dari
+     * peristiwa dan dari pengumpulan daftar bisa dicocokkan.
+     * Tanpa sinkron ini, fokus sistem (dari sentuhan/aplikasi)
+     * berpindah tetapi indeks internal diam di posisi lama —
+     * usap kanan berikutnya lalu melompat ke elemen SEBELUM elemen
+     * yang sedang dibaca, terasa sebagai arah terbalik. */
+    private fun syncFocusIndexTo(node: AccessibilityNodeInfo) {
+        val idx = synchronized(nodeLock) { nodeList.indexOf(node) }
+        if (idx >= 0) {
+            focusIndex = idx
+        }
+    }
+
     private var rebuildScheduled = false
 
     /** Bangun ulang daftar elemen di benang latar.
@@ -2966,6 +3143,67 @@ class PlaScreenReaderService : AccessibilityService() {
             val fresh = mutableListOf<AccessibilityNodeInfo>()
             try {
                 collectNodes(rootInActiveWindow, 0, fresh)
+            } catch (_: Exception) {
+            }
+            // Ronde 5 (cacat 4): kumpulkan juga jendela LAIN —
+            // bilah navigasi (Kembali/Beranda/Aplikasi Terakhir)
+            // hidup di jendela SystemUI, bukan di jendela aktif
+            // aplikasi. Tanpa ini tombol bawah layar tidak pernah
+            // masuk daftar lintasan dan tidak bisa dijelajahi.
+            // Bendera FLAG_RETRIEVE_INTERACTIVE_WINDOWS sudah
+            // diminta di XML dan di onServiceConnected.
+            try {
+                val activeRoot = rootInActiveWindow
+                val extraRoots = windows.mapNotNull { win ->
+                    try {
+                        win.root
+                    } catch (_: Exception) {
+                        null
+                    }
+                }.filter { root ->
+                    // Jendela aktif sudah dikumpulkan di atas:
+                    // akarnya sama menurut equals simpul sumber,
+                    // walau objek salinannya berbeda.
+                    activeRoot == null || root != activeRoot
+                }
+                for (root in extraRoots) {
+                    try {
+                        collectNodes(root, 0, fresh)
+                    } catch (_: Exception) {
+                    }
+                }
+            } catch (_: Exception) {
+            }
+            // Ronde 5 (cacat 1): tata daftar menurut URUTAN BACA
+            // VISUAL (atas ke bawah, kiri ke kanan dalam satu
+            // baris) lewat ReadingOrder — urutan mentah hierarki
+            // DFS tidak dijamin sama dengan urutan visual, dan
+            // selisihnya terasa sebagai usap kanan yang berjalan
+            // mundur. Urutan golongan pilihan pengguna (Features3)
+            // tetap diterapkan sesudah ini seperti sebelumnya.
+            try {
+                if (fresh.size > 1) {
+                    val boxes = fresh.map { node ->
+                        val r = android.graphics.Rect()
+                        val ok = try {
+                            node.getBoundsInScreen(r)
+                            !r.isEmpty
+                        } catch (_: Exception) {
+                            false
+                        }
+                        if (ok) {
+                            ReadingOrder.Box(r.top, r.left, r.bottom, r.right)
+                        } else {
+                            null
+                        }
+                    }
+                    val order = ReadingOrder.sortedIndices(boxes)
+                    if (order.indices.any { order[it] != it }) {
+                        val reordered = order.map { fresh[it] }
+                        fresh.clear()
+                        fresh.addAll(reordered)
+                    }
+                }
             } catch (_: Exception) {
             }
             // Urutan baca (#69 umum / #12 per aplikasi): susun daftar
@@ -3422,26 +3660,27 @@ class PlaScreenReaderService : AccessibilityService() {
             all
         }
         val step = delta * jump
-        var next = if (focusIndex < 0) {
-            if (step > 0) 0 else nodes.size - 1
-        } else {
-            focusIndex + step
-        }
+        // Ronde 5 (cacat 1): aritmetika indeks SATU sumber di
+        // FocusMovement — delta positif selalu menaikkan indeks
+        // (berikutnya), negatif selalu menurunkannya. Jalur gulir
+        // otomatis di tepi memakai wouldExit, sisanya nextIndex
+        // (loop membungkus, tanpa loop menjepit di tepi).
         var wrapped = false
-        if (next < 0 || next >= nodes.size) {
-            if (loopNavigation) {
-                // Navigasi loop: kembali ke ujung yang lain.
-                next = if (next < 0) nodes.size - 1 else 0
-                wrapped = true
-            } else if (autoScrollPage) {
-                // Gulir halaman otomatis saat mencapai akhir halaman.
-                playFeedbackSound("pagescroll")
-                scrollScreen(forward = step > 0)
-                rebuildNodesAsync()
-                next = if (step > 0) 0 else nodes.size - 1
-            } else {
-                next = next.coerceIn(0, nodes.size - 1)
-            }
+        var next: Int
+        if (!loopNavigation && autoScrollPage &&
+            FocusMovement.wouldExit(focusIndex, step, nodes.size)
+        ) {
+            // Gulir halaman otomatis saat mencapai akhir halaman.
+            playFeedbackSound("pagescroll")
+            scrollScreen(forward = step > 0)
+            rebuildNodesAsync()
+            next = if (step > 0) 0 else nodes.size - 1
+        } else {
+            next = FocusMovement.nextIndex(
+                focusIndex, step, nodes.size, loopNavigation,
+            )
+            wrapped = loopNavigation && focusIndex >= 0 &&
+                FocusMovement.wouldExit(focusIndex, step, nodes.size)
         }
         // Menambahkan prompt kosong sebelum loop: jeda hening singkat
         // sebelum membacakan elemen pertama sesudah loop.
@@ -3485,9 +3724,27 @@ class PlaScreenReaderService : AccessibilityService() {
     }
 
     fun activateFocused() {
-        val node = synchronized(nodeLock) {
+        // Ronde 5 (cacat 4): target ketuk ganda menurut
+        // ActivationTarget — elemen yang difokuskan SISTEM menang
+        // (findFocus aksesibilitas), lalu elemen terakhir yang
+        // dijelajahi jari, terakhir elemen daftar internal. Dulu
+        // hanya daftar internal yang diklik: tombol bilah navigasi
+        // yang dijelajahi jari tidak pernah yang terklik, jadi
+        // terasa tidak berfungsi.
+        val systemFocused = try {
+            findFocus(AccessibilityNodeInfo.FOCUS_ACCESSIBILITY)
+        } catch (_: Exception) {
+            null
+        }
+        val listed = synchronized(nodeLock) {
             nodeList.getOrNull(focusIndex)
-        } ?: run {
+        }
+        val hoveredUsable = lastHoveredNode?.takeIf { h ->
+            synchronized(nodeLock) { nodeList.indexOf(h) } < 0
+        }
+        val node = ActivationTarget.choose(
+            systemFocused, hoveredUsable, listed,
+        ) ?: run {
             playFeedbackSound("error")
             vibrateForEvent("error")
             speak("Belum ada elemen yang difokus.", interrupt = true)
@@ -3513,6 +3770,15 @@ class PlaScreenReaderService : AccessibilityService() {
             playFeedbackSound("error")
             vibrateForEvent("error")
             speak("Elemen ini tidak bisa diaktifkan.", interrupt = true)
+        }
+        // Simpul dari findFocus adalah salinan milik pemanggil:
+        // kembalikan. Simpul daftar internal JANGAN dikembalikan
+        // di sini (milik nodeList).
+        if (node === systemFocused) {
+            try {
+                node.recycle()
+            } catch (_: Exception) {
+            }
         }
     }
 
@@ -4244,9 +4510,9 @@ class PlaScreenReaderService : AccessibilityService() {
                 "Gulir ke atas" -> scrollScreen(forward = false)
                 "Kembali" -> {
                     playFeedbackSound("back")
-                    performGlobalAction(GLOBAL_ACTION_BACK)
+                    doGlobalAction("back")
                 }
-                "Beranda" -> performGlobalAction(GLOBAL_ACTION_HOME)
+                "Beranda" -> doGlobalAction("home")
                 "Berhenti membaca" -> setReading(false)
                 else -> speak("Menu ditutup.", interrupt = true)
             }
@@ -4412,6 +4678,19 @@ class PlaScreenReaderService : AccessibilityService() {
     // ------------------------------------------------------------------
     // Gerakan (skema bawaan CSR; bisa dibalik di Pengaturan)
     // ------------------------------------------------------------------
+
+    /** Jalankan aksi global sistem lewat GlobalActionMap
+     * (Ronde 5, cacat 4): satu jalur untuk gestur, menu, panel,
+     * dan perintah suara, supaya pemetaan fungsi -> konstanta
+     * resmi bisa diuji (Round5ServiceTest). */
+    fun doGlobalAction(function: String): Boolean {
+        val action = GlobalActionMap.actionFor(function) ?: return false
+        return try {
+            performGlobalAction(action)
+        } catch (_: Exception) {
+            false
+        }
+    }
 
     override fun onGesture(gestureId: Int): Boolean {
         if (!readingEnabled) {
@@ -4594,7 +4873,7 @@ class PlaScreenReaderService : AccessibilityService() {
             "clipboard_menu" -> openClipboardMenu()
             "notifications" -> {
                 playFeedbackSound("back")
-                performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
+                doGlobalAction("notifications")
             }
             "dictate" -> startDictation()
             "read_chat" -> toggleReadChat()
@@ -4610,11 +4889,11 @@ class PlaScreenReaderService : AccessibilityService() {
             "pause_resume" -> togglePause()
             "go_home" -> {
                 playFeedbackSound("back")
-                performGlobalAction(GLOBAL_ACTION_HOME)
+                doGlobalAction("home")
             }
             "go_recents" -> {
                 playFeedbackSound("back")
-                performGlobalAction(GLOBAL_ACTION_RECENTS)
+                doGlobalAction("recents")
             }
             "go_top" -> {
                 val nodes = synchronized(nodeLock) { nodeList.toList() }
@@ -5393,13 +5672,13 @@ class PlaScreenReaderService : AccessibilityService() {
             cmd.contains("baca layar") || cmd.contains("bacakan layar") ->
                 readWholeScreen()
             cmd.contains("kembali") ->
-                performGlobalAction(GLOBAL_ACTION_BACK)
+                doGlobalAction("back")
             cmd.contains("beranda") ->
-                performGlobalAction(GLOBAL_ACTION_HOME)
+                doGlobalAction("home")
             cmd.contains("aplikasi terakhir") ->
-                performGlobalAction(GLOBAL_ACTION_RECENTS)
+                doGlobalAction("recents")
             cmd.contains("notifikasi") ->
-                performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
+                doGlobalAction("notifications")
             cmd.contains("jam") || cmd.contains("baterai") ->
                 readClockAndBattery()
             cmd.contains("gulir ke bawah") -> scrollScreen(forward = true)
