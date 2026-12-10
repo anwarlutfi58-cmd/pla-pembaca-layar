@@ -112,6 +112,10 @@ void main() {
         if (e is! File) {
           continue;
         }
+        // Berkas uji ini sendiri memuat daftar frasa yang dicari.
+        if (e.path.endsWith('language_and_promises_test.dart')) {
+          continue;
+        }
         final String text = e.readAsStringSync().toLowerCase();
         for (final String p in promises) {
           expect(text.contains(p), isFalse,

@@ -58,6 +58,29 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
+
+  /// Buka daftar angka ketuk dan terapkan pilihan pengguna.
+  Future<void> _pickNumber({
+    required String title,
+    required List<int> numbers,
+    required int selected,
+    required void Function(int n) apply,
+  }) async {
+    final int? n = await Navigator.of(context).push<int>(
+      MaterialPageRoute<int>(
+        builder: (BuildContext c) => NumberChoiceScreen(
+          title: title,
+          numbers: numbers,
+          selected: selected,
+        ),
+      ),
+    );
+    if (n != null) {
+      apply(n);
+      await _apply();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final ReaderSettings settings = widget.settings;
@@ -77,21 +100,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             trailing: const Icon(Icons.chevron_right),
             onTap: () async {
-              final int? n = await Navigator.of(context).push<int>(
-                MaterialPageRoute<int>(
-                  builder: (BuildContext c) => NumberChoiceScreen(
-                    title: 'Kecepatan bicara',
-                    numbers: NumberChoices.hundred,
-                    selected: NumberChoices.rateToNumber(settings.rate),
-                    subtitle: 'Volume ini untuk suara bacaan. '
-                        'Ketuk satu angka untuk langsung memakai.',
-                  ),
-                ),
+              await _pickNumber(
+                title: 'Kecepatan bicara',
+                numbers: NumberChoices.hundred,
+                selected: NumberChoices.rateToNumber(settings.rate),
+                apply: (int n) =>
+                    settings.rate = NumberChoices.rateToInternal(n),
               );
-              if (n != null) {
-                settings.rate = NumberChoices.rateToInternal(n);
-                await _apply();
-              }
             },
           ),
           _sectionTitle(context, 'Nada suara'),
@@ -103,20 +118,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             trailing: const Icon(Icons.chevron_right),
             onTap: () async {
-              final int? n = await Navigator.of(context).push<int>(
-                MaterialPageRoute<int>(
-                  builder: (BuildContext c) => NumberChoiceScreen(
-                    title: 'Nada suara',
-                    numbers: NumberChoices.pitchNumbers,
-                    selected:
-                        NumberChoices.pitchToNumber(settings.pitch),
-                  ),
-                ),
+              await _pickNumber(
+                title: 'Nada suara',
+                numbers: NumberChoices.pitchNumbers,
+                selected: NumberChoices.pitchToNumber(settings.pitch),
+                apply: (int n) =>
+                    settings.pitch = NumberChoices.pitchToInternal(n),
               );
-              if (n != null) {
-                settings.pitch = NumberChoices.pitchToInternal(n);
-                await _apply();
-              }
             },
           ),
           _sectionTitle(context, 'Volume teks ke ucapan'),
@@ -129,22 +137,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             trailing: const Icon(Icons.chevron_right),
             onTap: () async {
-              final int? n = await Navigator.of(context).push<int>(
-                MaterialPageRoute<int>(
-                  builder: (BuildContext c) => NumberChoiceScreen(
-                    title: 'Volume teks ke ucapan',
-                    numbers: NumberChoices.hundred,
-                    selected:
-                        NumberChoices.volumeToNumber(settings.volume),
-                    subtitle: 'Volume suara bacaan layanan. '
-                        'Terpisah dari Volume musik.',
-                  ),
-                ),
+              await _pickNumber(
+                title: 'Volume teks ke ucapan',
+                numbers: NumberChoices.hundred,
+                selected: NumberChoices.volumeToNumber(settings.volume),
+                apply: (int n) =>
+                    settings.volume = NumberChoices.volumeToInternal(n),
               );
-              if (n != null) {
-                settings.volume = NumberChoices.volumeToInternal(n);
-                await _apply();
-              }
             },
           ),
           _sectionTitle(context, 'Bahasa suara'),

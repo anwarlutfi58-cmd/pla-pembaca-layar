@@ -6,16 +6,16 @@ import 'package:pla_pembaca_layar/models/reader_settings.dart';
 
 void main() {
   test('kecepatan: ujung 1 dan 100 memetakan ke internal min/maks', () {
-    expect(NumberChoices.rateToInternal(1), 0.5);
-    expect(NumberChoices.rateToInternal(100), 2.0);
+    expect(NumberChoices.rateToInternal(1), closeTo(0.5, 1e-9));
+    expect(NumberChoices.rateToInternal(100), closeTo(2.0, 1e-9));
     for (final int n in <int>[1, 25, 50, 75, 100]) {
       expect(NumberChoices.rateToNumber(NumberChoices.rateToInternal(n)), n);
     }
   });
 
   test('volume TTS: ujung 1 dan 100 memetakan ke internal min/maks', () {
-    expect(NumberChoices.volumeToInternal(1), 0.1);
-    expect(NumberChoices.volumeToInternal(100), 1.0);
+    expect(NumberChoices.volumeToInternal(1), closeTo(0.1, 1e-9));
+    expect(NumberChoices.volumeToInternal(100), closeTo(1.0, 1e-9));
     for (final int n in <int>[1, 25, 50, 75, 100]) {
       expect(
         NumberChoices.volumeToNumber(NumberChoices.volumeToInternal(n)),
