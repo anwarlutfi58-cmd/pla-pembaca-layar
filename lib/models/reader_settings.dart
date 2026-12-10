@@ -203,15 +203,13 @@ class ReaderSettings {
   /// Intensitas getaran: 0 = Kecil, 1 = Sedang, 2 = Besar.
   int vibrationIntensity;
 
-  /// Jenis navigasi halaman yang dipakai saat membaca (MULTI-PILIH
-  /// seperti CSR — semuanya bisa dicentang sekaligus).
-  /// 0 = Default, 1 = Karakter, 2 = Kata, 3 = Paragraf,
-  /// 5 = Terjemahan (hanya bila model sudah diunduh).
+  /// Set kontrol baca HALAMAN (multi-pilih seperti CSR): dipakai
+  /// saat konten yang dibaca adalah halaman WEB (WebView/browser).
+  /// Independen dari set tampilan.
   Set<int> pageNavTypes;
 
-  /// Jenis navigasi tampilan yang dipakai (multi-pilih).
-  /// 0 = Default, 1 = Karakter, 2 = Kata, 3 = Paragraf,
-  /// 4 = Salin, 5 = Terjemahan (hanya bila model sudah diunduh).
+  /// Set kontrol baca TAMPILAN (multi-pilih): dipakai untuk
+  /// aplikasi/UI biasa. Independen dari set halaman.
   Set<int> viewNavTypes;
 
   /// Tetap pada jenis navigasi saat jendela berubah.
@@ -382,8 +380,8 @@ class ReaderSettings {
     this.soundThemeVolume = 60,
     this.vibrationFeedback = false,
     this.vibrationIntensity = 0,
-    this.pageNavTypes = const <int>{0, 1, 2, 3, 6, 7},
-    this.viewNavTypes = const <int>{0, 1, 2, 3, 4},
+    this.pageNavTypes = const <int>{0, 1, 2, 7, 3},
+    this.viewNavTypes = const <int>{0, 1, 2, 7, 3},
     this.keepNavTypeOnWindowChange = false,
     this.activeNavType = -1,
     this.multipartGestures = true,
@@ -477,13 +475,13 @@ class ReaderSettings {
         prefs,
         _keyPageNavTypes,
         _keyPageNavType,
-        const <int>{0, 1, 2, 3, 6, 7},
+        const <int>{0, 1, 2, 7, 3},
       ),
       viewNavTypes: _readNavTypeSet(
         prefs,
         _keyViewNavTypes,
         _keyViewNavType,
-        const <int>{0, 1, 2, 3, 4},
+        const <int>{0, 1, 2, 7, 3},
       ),
       keepNavTypeOnWindowChange:
           prefs.getBool(_keyKeepNavType) ?? false,
@@ -688,36 +686,53 @@ class ReaderSettings {
     'Besar',
   ];
 
-  /// Jenis navigasi halaman/tampilan. Id 4 (Salin) hanya untuk
-  /// tampilan; id 5 (Terjemahan) ada di kedua daftar.
+  /// Label ke-16 kontrol baca dalam urutan [readingControlIds].
+  /// Daftar yang sama untuk set Halaman dan set Tampilan.
+  static const List<String> readingControlLabels = <String>[
+    'Default',
+    'Karakter',
+    'Kata',
+    'Kalimat',
+    'Baris',
+    'Paragraf',
+    'Halaman',
+    'Judul',
+    'Tautan',
+    'Tombol',
+    'Daftar',
+    'Kontrol',
+    'Kecepatan',
+    'Volume',
+    'Salin',
+    'Terjemahan',
+  ];
+
+  /// Label set Halaman: 16 bersama + Tabel, Formulir, Gambar,
+  /// Landmark.
   static const List<String> pageNavTypeLabels = <String>[
     'Default',
     'Karakter',
     'Kata',
-    'Paragraf',
     'Kalimat',
     'Baris',
+    'Paragraf',
+    'Halaman',
     'Judul',
     'Tautan',
     'Tombol',
     'Daftar',
     'Kontrol',
+    'Kecepatan',
+    'Volume',
+    'Salin',
+    'Terjemahan',
+    'Tabel',
+    'Formulir',
+    'Gambar',
+    'Landmark',
   ];
 
-  static const List<String> viewNavTypeLabels = <String>[
-    'Default',
-    'Karakter',
-    'Kata',
-    'Paragraf',
-    'Salin',
-    'Kalimat',
-    'Baris',
-    'Judul',
-    'Tautan',
-    'Tombol',
-    'Daftar',
-    'Kontrol',
-  ];
+  static const List<String> viewNavTypeLabels = readingControlLabels;
 
   /// Mode baca Pengaturan konten (0 Huruf, 1 Kata, 2 Kalimat,
   /// 3 Baris, 4 Paragraf) -> id jenis navigasi yang diaktifkan.
@@ -765,16 +780,56 @@ class ReaderSettings {
         return 'Daftar';
       case 12:
         return 'Kontrol';
+      case 13:
+        return 'Halaman';
+      case 14:
+        return 'Kecepatan';
+      case 15:
+        return 'Volume';
+      case 16:
+        return 'Tabel';
+      case 17:
+        return 'Formulir';
+      case 18:
+        return 'Gambar';
+      case 19:
+        return 'Landmark';
       default:
         return 'Default';
     }
   }
 
+  /// Ke-16 kontrol baca Ronde 4 dalam urutan giliran/tampil:
+  /// Default, Karakter, Kata, Kalimat, Baris, Paragraf, Halaman,
+  /// Judul, Tautan, Tombol, Daftar, Kontrol, Kecepatan, Volume,
+  /// Salin, Terjemahan. Salin dan Terjemahan TETAP terdaftar —
+  /// hanya tidak tercentang bawaan (pilihan pengguna sendiri).
+  static const List<int> readingControlIds = <int>[
+    0, 1, 2, 6, 7, 3, 13, 8, 9, 10, 11, 12, 14, 15, 4, 5,
+  ];
+
+  /// Centang bawaan kontrol baca: tepat lima — Default, Karakter,
+  /// Kata, Baris, Paragraf. Berlaku sama untuk set Halaman dan
+  /// set Tampilan.
+  static const Set<int> readingControlDefaultChecked = <int>{
+    0, 1, 2, 7, 3,
+  };
+
+  /// Kontrol khusus web — HANYA di daftar centang set Halaman,
+  /// tidak tercentang bawaan: Tabel, Formulir, Gambar, Landmark.
+  static const List<int> pageOnlyControlIds = <int>[16, 17, 18, 19];
+
+  /// Daftar lengkap set Halaman: 16 kontrol bersama + 4 khusus web.
+  static const List<int> pageControlIds = <int>[
+    0, 1, 2, 6, 7, 3, 13, 8, 9, 10, 11, 12, 14, 15, 4, 5,
+    16, 17, 18, 19,
+  ];
+
   /// Daftar id jenis yang boleh dicentang untuk halaman.
-  static const List<int> pageNavTypeIds = <int>[0, 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12];
+  static const List<int> pageNavTypeIds = pageControlIds;
 
   /// Daftar id jenis yang boleh dicentang untuk tampilan.
-  static const List<int> viewNavTypeIds = <int>[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+  static const List<int> viewNavTypeIds = readingControlIds;
 
   /// Ubah set jenis navigasi menjadi string "0,1,2,3" untuk
   /// disimpan di SharedPreferences (Dart dan Kotlin).

@@ -68,8 +68,11 @@ import java.util.UUID
  *   menu aksi atau Pengaturan).
  * - Geser bawah lalu kanan = menu global, geser atas lalu kanan =
  *   menu aksi elemen.
- * - Ucapan baru SELALU memotong ucapan lama (QUEUE_FLUSH) supaya
- *   respons terasa cepat seperti CSR; ucapan lama tidak menumpuk.
+ * - Ucapan baru memotong ucapan lama: gestur navigasi memanggil
+ *   tts.stop() SEBELUM bergerak (Ronde 4), lalu ucapan baru memakai
+ *   QUEUE_FLUSH. Dulu penghenti satu-satunya adalah QUEUE_FLUSH di
+ *   dalam speak(), yang baru berjalan sesudah pemrosesan teks
+ *   speak() selesai — itu akar lambat yang diperbaiki Ronde 4.
  *
  * Hemat baterai dan memori:
  * - Tidak ada polling: semua kerja dipicu peristiwa aksesibilitas.
@@ -77,7 +80,9 @@ import java.util.UUID
  *   di benang utama, dan dibatasi (kedalaman 20, paling banyak 500
  *   elemen) supaya layar yang sangat besar tidak membuat lambat.
  * - Daftar elemen hanya dibangun ulang saat isi jendela berubah,
- *   dengan jeda paling cepat 250 ms.
+ *   dengan jeda paling cepat 250 ms; permintaan di dalam jeda itu
+ *   dijadwalkan sebagai pembangunan susulan (tidak dibuang), dan
+ *   gerak fokus selalu memakai daftar terakhir yang tersedia.
  * - Satu mesin TTS dipakai bersama untuk semua ucapan.
  *
  * Perlindungan latar belakang:
@@ -113,22 +118,18 @@ class PlaScreenReaderService : AccessibilityService() {
         const val NAV_BUTTON = 10
         const val NAV_LIST = 11
         const val NAV_CONTROL = 12
+        const val NAV_PAGE = 13
+        const val NAV_SPEED = 14
+        const val NAV_VOLUME = 15
+        const val NAV_TABLE = 16
+        const val NAV_FORM = 17
+        const val NAV_IMAGE = 18
+        const val NAV_LANDMARK = 19
 
-        fun navTypeName(type: Int): String = when (type) {
-            NAV_CHARACTER -> "Karakter"
-            NAV_WORD -> "Kata"
-            NAV_PARAGRAPH -> "Paragraf"
-            NAV_COPY -> "Salin"
-            NAV_TRANSLATE -> "Terjemahan"
-            NAV_SENTENCE -> "Kalimat"
-            NAV_LINE -> "Baris"
-            NAV_HEADING -> "Judul"
-            NAV_LINK -> "Tautan"
-            NAV_BUTTON -> "Tombol"
-            NAV_LIST -> "Daftar"
-            NAV_CONTROL -> "Kontrol"
-            else -> "Default"
-        }
+        /** Nama persis kontrol baca (Ronde 4): satu sumber di
+         * [ReadingControls.NAMES], 16 kontrol termasuk Halaman,
+         * Kecepatan, Volume, Salin, Terjemahan. */
+        fun navTypeName(type: Int): String = ReadingControls.nameFor(type)
 
         /** Satuan baca (granularity) untuk satu jenis navigasi.
          * Didelegasikan ke NavStrategy (satu penentu strategi
@@ -195,11 +196,13 @@ class PlaScreenReaderService : AccessibilityService() {
 
         fun dpadExternal(direction: String) {
             val service = instance ?: return
+            // Pemetaan arah Ronde 4 sama untuk semua jalur:
+            // kiri/kanan = elemen, atas/bawah = kontrol baca aktif.
             when (direction) {
-                "up" -> service.moveFocus(-1)
-                "down" -> service.moveFocus(1)
-                "left" -> service.moveByCurrentNavType(-1)
-                "right" -> service.moveByCurrentNavType(1)
+                "up" -> service.moveVerticalByControl(-1)
+                "down" -> service.moveVerticalByControl(1)
+                "left" -> service.moveHorizontalElement(-1)
+                "right" -> service.moveHorizontalElement(1)
                 "ok" -> service.activateFocused()
             }
         }
@@ -209,8 +212,9 @@ class PlaScreenReaderService : AccessibilityService() {
         }
 
         fun moveByUnitExternal(delta: Int) {
-            // Ikut jenis navigasi aktif, bukan satuan turunan.
-            instance?.moveByCurrentNavType(delta)
+            // Jalur eksternal satuan teks = gerak vertikal menurut
+            // kontrol baca aktif (Ronde 4), bukan strategi lama.
+            instance?.moveVerticalByControl(delta)
         }
 
         fun activateFocusedExternal() {
@@ -288,6 +292,11 @@ class PlaScreenReaderService : AccessibilityService() {
 
     private val nodeLock = Any()
     private var nodeList: List<AccessibilityNodeInfo> = emptyList()
+    // Konteks baca saat ini: false = TAMPILAN (aplikasi),
+    // true = HALAMAN (konten web). Ditentukan WebContextDetector
+    // dari pohon simpul terakhir (Ronde 4, dua set kontrol).
+    @Volatile
+    private var webContext = false
     private var focusIndex = -1
     private var lastRebuildMs = 0L
 
@@ -354,8 +363,10 @@ class PlaScreenReaderService : AccessibilityService() {
     // saat membaca. Id jenis: 0 Default, 1 Karakter, 2 Kata,
     // 3 Paragraf, 4 Salin (hanya tampilan), 5 Terjemahan.
     // `currentNavType` adalah jenis halaman yang sedang aktif.
-    private var pageNavTypes: MutableSet<Int> = mutableSetOf(0, 1, 2, 3, 6, 7)
-    private var viewNavTypes: MutableSet<Int> = mutableSetOf(0, 1, 2, 3, 4)
+    private var pageNavTypes: MutableSet<Int> =
+        ReadingControls.DEFAULT_CHECKED.toMutableSet()
+    private var viewNavTypes: MutableSet<Int> =
+        ReadingControls.DEFAULT_CHECKED.toMutableSet()
     private var currentNavType = 0
     private var translationMissingAnnounced = false
     private var keepNavTypeOnWindowChange = false
@@ -1500,9 +1511,12 @@ class PlaScreenReaderService : AccessibilityService() {
     ): MutableSet<Int> {
         val saved = prefs.getString(newKey, null)
         if (saved != null) {
+            // Ronde 4: saring ke kontrol yang SAH (16 kontrol,
+            // id 0..15). Dulu tersaring `it in 0..5` sehingga
+            // Kalimat/Baris/Judul/dst. terbuang saat dimuat.
             val parsed = saved.split(",")
                 .mapNotNull { it.trim().toIntOrNull() }
-                .filter { it in 0..5 }
+                .filter { ReadingControls.isKnownControl(it) }
                 .toSet()
             if (parsed.isNotEmpty()) {
                 return parsed.toMutableSet()
@@ -1554,20 +1568,22 @@ class PlaScreenReaderService : AccessibilityService() {
             prefs,
             "page_nav_types",
             "page_nav_type",
-            defaultSet = setOf(0, 1, 2, 3, 6, 7),
+            defaultSet = ReadingControls.DEFAULT_CHECKED,
         )
         viewNavTypes = loadNavTypeSet(
             prefs,
             "view_nav_types",
             "view_nav_type",
-            defaultSet = setOf(0, 1, 2, 3, 4),
+            defaultSet = ReadingControls.DEFAULT_CHECKED,
         )
         // Jenis halaman yang sedang aktif: yang pertama dicentang.
         // Jenis aktif = pilihan tersimpan pengguna
         // (active_nav_type) selama masih dicentang; BUKAN selalu
         // jenis pertama yang dicentang.
+        // Konteks awal selalu TAMPILAN; konteks HALAMAN dikenali
+        // dari pohon simpul saat daftar pertama dibangun.
         currentNavType = NavStrategy.resolveActive(
-            prefs.getInt("active_nav_type", -1), pageNavTypes,
+            prefs.getInt("active_nav_type", -1), viewNavTypes,
         )
         keepNavTypeOnWindowChange =
             prefs.getBoolean("keep_nav_type", false)
@@ -2350,18 +2366,25 @@ class PlaScreenReaderService : AccessibilityService() {
                     // Jenis aktif TIDAK ditimpa diam-diam saat
                     // jendela berubah: pulihkan jenis pilihan
                     // pengguna yang tersimpan (active_nav_type),
-                    // bukan jenis pertama yang dicentang.
+                    // diselesaikan terhadap SET KONTEKS saat ini
+                    // (Halaman/Tampilan), bukan selalu set halaman.
                     val savedActive = getSharedPreferences(
                         PREFS_NAME, Context.MODE_PRIVATE,
                     ).getInt("active_nav_type", -1)
                     val active = NavStrategy.resolveActive(
-                        savedActive, pageNavTypes,
+                        savedActive, checkedSetForCurrentContext(),
                     )
                     if (currentNavType != active) {
                         currentNavType = active
                         granularity = granularityForNavType(active)
                         unitIndex = -1
                     }
+                } else {
+                    // keepNavType hidup: kontrol aktif dipertahankan
+                    // sejauh tercentang di set konteks baru; bila
+                    // tidak tercentang, jatuh ke tercentang pertama
+                    // set itu (reconcileActiveForContext).
+                    reconcileActiveForContext(announce = false)
                 }
                 val title = event.text.joinToString(" ").trim()
                 if (announceWindowTitle &&
@@ -2740,14 +2763,32 @@ class PlaScreenReaderService : AccessibilityService() {
     // Daftar elemen (dihitung di benang latar)
     // ------------------------------------------------------------------
 
-    private fun rebuildNodesAsync() {
+    private var rebuildScheduled = false
+
+    /** Bangun ulang daftar elemen di benang latar.
+     * Ronde 4 (kecepatan respons): permintaan yang datang di dalam
+     * jendela throttle TIDAK lagi dibuang — dulu `return` diam-diam
+     * membuat daftar basi/tidak pernah diperbarui sesudah jendela
+     * berubah. Sekarang dijadwalkan SATU pembangunan susulan tepat
+     * sesudah jendela throttle berakhir. Gerak fokus tidak pernah
+     * menunggu pembangunan ini: ia memakai daftar terakhir yang
+     * tersedia (lihat moveFocus). */
+    private fun rebuildNodesAsync(force: Boolean = false) {
         if (!::workerHandler.isInitialized) {
             return
         }
         val now = SystemClock.uptimeMillis()
         // Mode kecepatan: bangun ulang daftar lebih sering.
         val throttleMs = if (speedMode) 100L else 250L
-        if (now - lastRebuildMs < throttleMs) {
+        val elapsed = now - lastRebuildMs
+        if (!force && elapsed < throttleMs) {
+            if (!rebuildScheduled) {
+                rebuildScheduled = true
+                workerHandler.postDelayed({
+                    rebuildScheduled = false
+                    rebuildNodesAsync()
+                }, throttleMs - elapsed)
+            }
             return
         }
         lastRebuildMs = now
@@ -2771,6 +2812,27 @@ class PlaScreenReaderService : AccessibilityService() {
                     }
                     fresh.clear()
                     fresh.addAll(sortedR)
+                }
+            } catch (_: Exception) {
+            }
+            // Deteksi konteks web dari pohon yang baru dikumpulkan
+            // (termasuk kelas akar jendela, karena simpul WebView
+            // penampung tidak selalu masuk daftar fokus).
+            try {
+                val rootCls = try {
+                    rootInActiveWindow?.className?.toString().orEmpty()
+                } catch (_: Exception) {
+                    ""
+                }
+                val classNames = fresh.map {
+                    it.className?.toString().orEmpty()
+                } + rootCls
+                val newWeb = WebContextDetector.isWebTree(classNames)
+                if (newWeb != webContext) {
+                    webContext = newWeb
+                    mainHandler.post {
+                        reconcileActiveForContext(announce = true)
+                    }
                 }
             } catch (_: Exception) {
             }
@@ -2802,18 +2864,45 @@ class PlaScreenReaderService : AccessibilityService() {
             node?.recycle()
             return
         }
-        // BacaTersembunyi (#79): elemen tak terlihat ikut dikumpulkan
-        // hanya bila pengaturannya hidup.
-        val visibleOk = node.isVisibleToUser ||
-            Features3.readHidden(features3)
-        var keep = visibleOk &&
-            (node.text != null ||
-                node.contentDescription != null ||
-                node.isClickable ||
-                node.isCheckable ||
-                // Jelajahi lebih banyak fokus: sertakan juga elemen
-                // yang hanya bisa difokuskan.
-                (exploreMoreFocus && node.isFocusable))
+        // Kelengkapan baca (Ronde 4): keterlihatan memakai
+        // ElementCollection.visibilityPasses — elemen berbatas
+        // layar tetap dikumpulkan walau isVisibleToUser = false
+        // (butir daftar di bawah lipatan, misalnya daftar
+        // Pengaturan Aksesibilitas, dulu terbuang di sini sehingga
+        // sebagian isi halaman tidak pernah terbaca). Kelayakan
+        // fokus memakai ElementCollection.isFocusableCandidate:
+        // teks, label contentDescription, klik, klik-lama,
+        // centang, FOKUSABLE (peran tombol/saklar tanpa teks),
+        // edit, atau judul — satu saja cukup.
+        val bounds = android.graphics.Rect()
+        val hasBounds = try {
+            node.getBoundsInScreen(bounds)
+            !bounds.isEmpty
+        } catch (_: Exception) {
+            false
+        }
+        val visibleOk = ElementCollection.visibilityPasses(
+            node.isVisibleToUser,
+            hasBounds,
+            Features3.readHidden(features3),
+        )
+        val headingNode = try {
+            Build.VERSION.SDK_INT >= 28 && node.isHeading
+        } catch (_: Exception) {
+            false
+        }
+        var keep = visibleOk && ElementCollection.isFocusableCandidate(
+            ElementCollection.Facts(
+                hasText = !node.text.isNullOrBlank(),
+                hasDescription = !node.contentDescription.isNullOrBlank(),
+                clickable = node.isClickable,
+                longClickable = node.isLongClickable,
+                checkable = node.isCheckable,
+                focusable = node.isFocusable,
+                editable = node.isEditable,
+                heading = headingNode,
+            ),
+        )
         if (keep) {
             val clsN = node.className?.toString().orEmpty()
             val labelN = node.text?.toString()
@@ -3131,7 +3220,23 @@ class PlaScreenReaderService : AccessibilityService() {
     // Navigasi fokus
     // ------------------------------------------------------------------
 
+    /** Berhenti bicara SEKARANG (Ronde 4, kecepatan respons).
+     * Akar lambat lama: satu-satunya penghenti ucapan adalah
+     * QUEUE_FLUSH di dalam speak(), yang baru berjalan SESUDAH
+     * pemrosesan teks panjang speak() selesai dan ucapan berikutnya
+     * dikirim ke mesin — jadi gestur navigasi tidak memotong ucapan
+     * yang sedang berjalan sampai ucapan barunya siap. Sekarang
+     * setiap gestur navigasi memanggil tts.stop() PERTAMA, sebelum
+     * fokus bergerak. Urutan ini diuji di NavOrderTest. */
+    fun stopSpeechNow() {
+        try {
+            tts?.stop()
+        } catch (_: Exception) {
+        }
+    }
+
     fun moveFocus(delta: Int, jump: Int = 1) {
+        stopSpeechNow()
         val all = synchronized(nodeLock) { nodeList.toList() }
         if (all.isEmpty()) {
             playFeedbackSound("error")
@@ -3273,6 +3378,7 @@ class PlaScreenReaderService : AccessibilityService() {
     }
 
     fun moveByUnit(delta: Int) {
+        stopSpeechNow()
         if (currentText.isBlank()) {
             speak("Tidak ada teks.", interrupt = true)
             return
@@ -3304,20 +3410,59 @@ class PlaScreenReaderService : AccessibilityService() {
      * membaca, TANPA membuka aplikasi. Mengumumkan jenis baru
      * dengan suara ("Mode baca: Kata.").
      */
+    /** Set centang kontrol untuk konteks saat ini: HALAMAN bila
+     * konten web, TAMPILAN bila aplikasi. Kedua set independen —
+     * mengubah satu set tidak mengubah set lain. */
+    private fun checkedSetForCurrentContext(): Set<Int> =
+        WebContextDetector.checkedSetFor(webContext, pageNavTypes, viewNavTypes)
+
+    /** Samakan kontrol aktif dengan set konteks saat ini (dipakai
+     * saat konteks berpindah dan saat jendela berubah): kontrol
+     * aktif dipertahankan sejauh tercentang di set konteks baru —
+     * inilah perilaku keepNavType sesudah pemisahan dua set —
+     * bila tidak tercentang, jatuh ke kontrol tercentang pertama
+     * di set itu dan (bila [announce]) diumumkan, supaya mode yang
+     * diumumkan selalu sama dengan mode yang benar-benar dipakai
+     * gerakan berikutnya. */
+    private fun reconcileActiveForContext(announce: Boolean) {
+        val resolved = WebContextDetector.reconcileActive(
+            currentNavType, checkedSetForCurrentContext(),
+        )
+        if (resolved != currentNavType) {
+            currentNavType = resolved
+            granularity = granularityForNavType(resolved)
+            unitIndex = -1
+            getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putInt("granularity", granularity)
+                .putInt("active_nav_type", currentNavType)
+                .apply()
+            if (announce) {
+                speak(
+                    "Kontrol baca: ${navTypeName(currentNavType)}.",
+                    interrupt = true,
+                )
+            }
+        }
+    }
+
     private fun cycleNavType(delta: Int) {
-        val ordered = pageNavTypes.sorted()
+        // Siklus kontrol baca (Ronde 4): hanya melewati kontrol
+        // yang TERCENTANG DI SET KONTEKS SAAT INI (Halaman untuk
+        // web, Tampilan untuk aplikasi), dalam urutan
+        // ReadingControls.ALL, dan tetap dihormati saringan
+        // Menu200 bila pengguna memakainya.
+        val contextSet = checkedSetForCurrentContext()
+        val allowed = contextSet
             .filter { Menu200.navAllowed(menu200, it) }
-            .ifEmpty { pageNavTypes.sorted() }
-        if (ordered.isEmpty()) {
+            .toSet()
+            .ifEmpty { contextSet }
+        if (allowed.isEmpty()) {
             return
         }
-        val currentIndex = ordered.indexOf(currentNavType)
-        val nextIndex = if (currentIndex < 0) {
-            if (delta > 0) 0 else ordered.size - 1
-        } else {
-            (currentIndex + delta).mod(ordered.size)
-        }
-        currentNavType = ordered[nextIndex]
+        currentNavType = ReadingControls.cycle(
+            currentNavType, allowed, delta, pageContext = webContext,
+        )
         granularity = granularityForNavType(currentNavType)
         unitIndex = -1
         getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -3328,7 +3473,7 @@ class PlaScreenReaderService : AccessibilityService() {
         playFeedbackSound(if (delta > 0) "down" else "up")
         vibrateForEvent("move")
         speak(
-            "Mode baca: ${navTypeName(currentNavType)}.",
+            "Kontrol baca: ${navTypeName(currentNavType)}.",
             interrupt = true,
         )
     }
@@ -3341,20 +3486,31 @@ class PlaScreenReaderService : AccessibilityService() {
      *   teks elemen yang difokus.
      * - Terjemahan: pindah antar elemen, bacakan terjemahannya.
      */
-    fun moveByCurrentNavType(delta: Int) {
-        // Satu-satunya jalur pindah kanan/kiri untuk SEMUA pemanggil
-        // (usap, D-pad fisik, panel D-pad, eksternal). Strategi
-        // ditentukan NavStrategy.planFor untuk ke-13 jenis:
-        // Default/Salin -> elemen; Karakter/Kata/Kalimat/Baris/
-        // Paragraf -> satuan teksnya; Judul/Tautan/Tombol/Daftar/
-        // Kontrol -> elemen sejenis; Terjemahan -> elemen + terjemah.
+    /** Gerak HORIZONTAL (kiri/kanan) Ronde 4: SELALU pindah
+     * elemen (Default) apa pun kontrol baca aktifnya, di semua
+     * aplikasi — termasuk Pengaturan/Aksesibilitas sistem. Sesudah
+     * pindah, kursor satuan teks disetel ulang ke awal teks elemen
+     * baru (unitIndex = -1; speakNode juga menyetelnya). */
+    fun moveHorizontalElement(delta: Int) {
+        stopSpeechNow()
+        unitIndex = -1
+        moveFocus(delta)
+    }
+
+    /** Gerak VERTIKAL (atas/bawah) Ronde 4: menerapkan kontrol
+     * baca aktif lewat NavStrategy.planFor. Bawah (delta +1)
+     * menaikkan Kecepatan/Volume; atas (delta -1) menurunkan —
+     * konsisten dengan gerak maju kontrol lain. Salin menyalin
+     * teks elemen fokus dan mengumumkan tersalin; Terjemahan
+     * menerjemahkan dan mengucapkan teks elemen fokus. */
+    fun moveVerticalByControl(delta: Int) {
+        stopSpeechNow()
         val plan = NavStrategy.planFor(currentNavType)
         when (plan.action) {
             NavStrategy.ACTION_TEXT_UNIT -> {
                 granularity = plan.unit
                 moveByUnit(delta)
             }
-            NavStrategy.ACTION_TRANSLATED -> moveFocusTranslated(delta)
             NavStrategy.ACTION_SAME_KIND -> {
                 val kind = plan.kind
                 if (kind != null) {
@@ -3363,23 +3519,109 @@ class PlaScreenReaderService : AccessibilityService() {
                     moveFocus(delta)
                 }
             }
+            NavStrategy.ACTION_PAGE -> moveByPage(delta)
+            NavStrategy.ACTION_SPEED ->
+                adjustRate(0.1f * NavStrategy.adjustSign(delta))
+            NavStrategy.ACTION_VOLUME ->
+                adjustVolume(0.1f * NavStrategy.adjustSign(delta))
+            NavStrategy.ACTION_COPY -> copyFocusedText()
+            NavStrategy.ACTION_TRANSLATED -> {
+                if (currentText.isNotBlank()) {
+                    playFeedbackSound("translate")
+                    speakNodeTranslated(currentText)
+                } else {
+                    speak("Tidak ada teks fokus.", interrupt = true)
+                }
+            }
             else -> moveFocus(delta)
         }
     }
 
-    /** Pindah fokus hanya antar elemen satu golongan (judul,
-     * tautan, tombol, daftar, kontrol). */
-    private fun moveFocusByKind(delta: Int, kind: String) {
-        val all = synchronized(nodeLock) { nodeList.toList() }
-        val matches = all.filter { node ->
-            val heading = try {
-                Build.VERSION.SDK_INT >= 28 && node.isHeading
+    /** Nama lama dipertahankan sebagai alias gerak vertikal untuk
+     * pemanggil lama (menu/eksternal); kanan/kiri TIDAK lagi lewat
+     * sini sejak Ronde 4. */
+    fun moveByCurrentNavType(delta: Int) {
+        moveVerticalByControl(delta)
+    }
+
+    /** Kontrol Halaman: gulir satu halaman lalu baca dari posisi
+     * hasil gulir (elemen pertama sesudah gulir maju, terakhir
+     * sesudah gulir mundur). */
+    private fun moveByPage(delta: Int) {
+        stopSpeechNow()
+        scrollScreen(forward = delta > 0)
+        mainHandler.postDelayed({
+            rebuildNodesAsync(force = true)
+            mainHandler.postDelayed({
+                val nodes = synchronized(nodeLock) { nodeList.toList() }
+                if (nodes.isEmpty()) {
+                    speak("Tidak ada elemen di layar ini.", interrupt = true)
+                } else {
+                    focusIndex = if (delta > 0) 0 else nodes.size - 1
+                    val node = nodes[focusIndex]
+                    try {
+                        node.performAction(
+                            AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS,
+                        )
+                    } catch (_: Exception) {
+                    }
+                    speakNode(node, interrupt = true)
+                }
+            }, 120)
+        }, 350)
+    }
+
+    /** Apakah simpul ini termasuk golongan [kind] menurut
+     * ElementKinds.kindsOf (multi-golongan), dengan tambahan:
+     * Tabel juga menghitung sel tabel (collectionItemInfo dari
+     * penggolong tabel ronde 3) dan wadah tabel. */
+    private fun nodeMatchesKind(
+        node: AccessibilityNodeInfo,
+        kind: String,
+    ): Boolean {
+        val heading = try {
+            Build.VERSION.SDK_INT >= 28 && node.isHeading
+        } catch (_: Exception) {
+            false
+        }
+        val label = node.text?.toString()
+            ?: node.contentDescription?.toString().orEmpty()
+        val kinds = ElementKinds.kindsOf(
+            node.className?.toString().orEmpty(),
+            heading,
+            hasLabel = label.isNotBlank(),
+            landmarkHint = node.contentDescription?.toString().orEmpty(),
+        )
+        if (kind in kinds) {
+            return true
+        }
+        if (kind == ElementKinds.TABLE) {
+            val hasCellInfo = try {
+                node.collectionItemInfo != null ||
+                    node.collectionInfo != null
             } catch (_: Exception) {
                 false
             }
-            ElementKinds.classify(
-                node.className?.toString().orEmpty(), heading,
-            ) == kind
+            if (hasCellInfo) {
+                return true
+            }
+        }
+        return false
+    }
+
+    /** Pindah fokus hanya antar elemen satu golongan (judul,
+     * tautan, tombol, daftar, kontrol, dan golongan khusus web
+     * tabel/formulir/gambar/landmark). */
+    private fun moveFocusByKind(delta: Int, kind: String) {
+        stopSpeechNow()
+        val all = synchronized(nodeLock) { nodeList.toList() }
+        var matches = all.filter { node -> nodeMatchesKind(node, kind) }
+        // Landmark: bila peran/semantik tidak tersedia di pohon
+        // ini, jatuh ke judul terdekat (daftar judul) sesuai brief.
+        if (matches.isEmpty() && kind == ElementKinds.LANDMARK) {
+            matches = all.filter { node ->
+                nodeMatchesKind(node, ElementKinds.HEADING)
+            }
         }
         if (matches.isEmpty()) {
             playFeedbackSound("error")
@@ -3607,10 +3849,13 @@ class PlaScreenReaderService : AccessibilityService() {
         speakChunked3(text)
     }
 
-    /** Ucapkan teks panjang per potongan 900 karakter. */
+    /** Ucapkan teks panjang per potongan pendek (Ronde 4):
+     * SpeechChunks membatasi 300 karakter pada batas kalimat,
+     * supaya ucapan berikutnya/stop dapat memotong di tengah
+     * tanpa menunggu potongan panjang selesai. */
     private fun speakChunked3(text: String) {
         var first = true
-        text.chunked(900).forEach { part ->
+        SpeechChunks.split(text).forEach { part ->
             if (!first && speechPauseMs > 0) {
                 try {
                     tts?.playSilentUtterance(
@@ -3778,6 +4023,7 @@ class PlaScreenReaderService : AccessibilityService() {
                 "go_top", "go_bottom", "scroll_down", "scroll_up",
                 "spell_word", "bookmark_set", "bookmark_resume",
                 "find_screen", "repeat_notif", "history_search",
+                "cycle_control_prev", "cycle_control_next",
             )
         ) {
             runGestureFunction(lmenuId)
@@ -4090,34 +4336,42 @@ class PlaScreenReaderService : AccessibilityService() {
             // Skema CSR bawaan: atas/bawah = ganti jenis navigasi,
             // kiri/kanan = pindah menurut jenis itu. "Balik gerakan"
             // menukar kedua sumbu itu.
+            // Ronde 4: item (kiri/kanan) SELALU elemen; nav
+            // (atas/bawah) menerapkan kontrol baca aktif. "Balik
+            // gerakan" menukar sumbu, bukan makna: sumbu yang
+            // berperan horizontal tetap elemen, yang vertikal
+            // tetap kontrol. Siklus kontrol adalah fungsi sendiri
+            // (cycle_control_prev/next), juga ada di menu L.
             "nav_prev" -> {
                 if (invertGestures) {
-                    moveByCurrentNavType(-1)
+                    moveHorizontalElement(-1)
                 } else {
-                    cycleNavType(-1)
+                    moveVerticalByControl(-1)
                 }
             }
             "nav_next" -> {
                 if (invertGestures) {
-                    moveByCurrentNavType(1)
+                    moveHorizontalElement(1)
                 } else {
-                    cycleNavType(1)
+                    moveVerticalByControl(1)
                 }
             }
             "item_prev" -> {
                 if (invertGestures) {
-                    cycleNavType(-1)
+                    moveVerticalByControl(-1)
                 } else {
-                    moveByCurrentNavType(-1)
+                    moveHorizontalElement(-1)
                 }
             }
             "item_next" -> {
                 if (invertGestures) {
-                    cycleNavType(1)
+                    moveVerticalByControl(1)
                 } else {
-                    moveByCurrentNavType(1)
+                    moveHorizontalElement(1)
                 }
             }
+            "cycle_control_prev" -> cycleNavType(-1)
+            "cycle_control_next" -> cycleNavType(1)
             "scroll_down" -> scrollScreen(forward = true)
             "scroll_up" -> scrollScreen(forward = false)
             "click" -> activateFocused()
@@ -4465,10 +4719,10 @@ class PlaScreenReaderService : AccessibilityService() {
                     return true
                 }
                 when (keyCode) {
-                    KeyEvent.KEYCODE_DPAD_UP -> moveFocus(-1)
-                    KeyEvent.KEYCODE_DPAD_DOWN -> moveFocus(1)
-                    KeyEvent.KEYCODE_DPAD_LEFT -> moveByCurrentNavType(-1)
-                    KeyEvent.KEYCODE_DPAD_RIGHT -> moveByCurrentNavType(1)
+                    KeyEvent.KEYCODE_DPAD_UP -> moveVerticalByControl(-1)
+                    KeyEvent.KEYCODE_DPAD_DOWN -> moveVerticalByControl(1)
+                    KeyEvent.KEYCODE_DPAD_LEFT -> moveHorizontalElement(-1)
+                    KeyEvent.KEYCODE_DPAD_RIGHT -> moveHorizontalElement(1)
                     KeyEvent.KEYCODE_DPAD_CENTER -> activateFocused()
                 }
                 return true
@@ -4490,7 +4744,7 @@ class PlaScreenReaderService : AccessibilityService() {
                     if (heldMs >= longPressMs) {
                         readWholeScreen()
                     } else {
-                        moveFocus(1)
+                        moveHorizontalElement(1)
                     }
                     headsetDownMs = 0
                     return true

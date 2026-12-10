@@ -13,8 +13,35 @@ class NavStrategyTest {
         val p = NavStrategy.planFor(NavStrategy.NAV_DEFAULT)
         assertEquals(NavStrategy.ACTION_ELEMENT, p.action)
     }
-    @Test fun salinElemen() {
-        assertEquals(NavStrategy.ACTION_ELEMENT, NavStrategy.planFor(NavStrategy.NAV_COPY).action)
+    @Test fun salinVertikalMenyalin() {
+        // Ronde 4: Salin tetap kontrol (tidak tercentang bawaan);
+        // gerak VERTIKAL saat Salin aktif = menyalin teks fokus.
+        assertEquals(NavStrategy.ACTION_COPY, NavStrategy.planFor(NavStrategy.NAV_COPY).action)
+    }
+    @Test fun horizontalSelaluElemenUntukSemuaKontrol() {
+        // Kiri/kanan selalu elemen, apa pun kontrol aktifnya.
+        for (t in ReadingControls.PAGE_ALL) {
+            assertEquals(
+                NavStrategy.ACTION_ELEMENT,
+                NavStrategy.horizontalPlan().action,
+            )
+        }
+    }
+    @Test fun halamanVertikalGulirHalaman() {
+        assertEquals(NavStrategy.ACTION_PAGE, NavStrategy.planFor(NavStrategy.NAV_PAGE).action)
+    }
+    @Test fun kecepatanVolumeVertikalMenyesuaikan() {
+        assertEquals(NavStrategy.ACTION_SPEED, NavStrategy.planFor(NavStrategy.NAV_SPEED).action)
+        assertEquals(NavStrategy.ACTION_VOLUME, NavStrategy.planFor(NavStrategy.NAV_VOLUME).action)
+        // Bawah (delta +1) menaikkan, atas (delta -1) menurunkan.
+        assertEquals(1, NavStrategy.adjustSign(1))
+        assertEquals(-1, NavStrategy.adjustSign(-1))
+    }
+    @Test fun webTabelFormulirGambarLandmarkSejenis() {
+        assertEquals(ElementKinds.TABLE, NavStrategy.planFor(NavStrategy.NAV_TABLE).kind)
+        assertEquals(ElementKinds.FORM, NavStrategy.planFor(NavStrategy.NAV_FORM).kind)
+        assertEquals(ElementKinds.IMAGE, NavStrategy.planFor(NavStrategy.NAV_IMAGE).kind)
+        assertEquals(ElementKinds.LANDMARK, NavStrategy.planFor(NavStrategy.NAV_LANDMARK).kind)
     }
     @Test fun karakterSatuanHuruf() {
         val p = NavStrategy.planFor(NavStrategy.NAV_CHARACTER)
@@ -71,10 +98,10 @@ class NavStrategyTest {
         assertEquals(NavStrategy.ACTION_SAME_KIND, p.action)
         assertEquals(ElementKinds.CONTROL, p.kind)
     }
-    @Test fun tigaBelasJenisSemuaPunyaRencana() {
-        for (t in 0..12) {
+    @Test fun semuaKontrolPunyaRencanaVertikal() {
+        for (t in ReadingControls.PAGE_ALL) {
             val p = NavStrategy.planFor(t)
-            assertEquals(true, p.action in 0..3)
+            assertEquals(true, p.action in 0..7)
         }
     }
     @Test fun aktifPilihanPenggunaMenang() {

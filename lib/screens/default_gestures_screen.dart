@@ -132,8 +132,13 @@ class _DefaultGesturesScreenState extends State<DefaultGesturesScreen> {
       return;
     }
     settings.activeNavType = picked;
+    // Kontrol aktif harus tercentang di KEDUA set konteks supaya
+    // benar-benar dipakai di aplikasi maupun di halaman web.
     if (!settings.pageNavTypes.contains(picked)) {
       settings.pageNavTypes = <int>{...settings.pageNavTypes, picked};
+    }
+    if (!settings.viewNavTypes.contains(picked)) {
+      settings.viewNavTypes = <int>{...settings.viewNavTypes, picked};
     }
     await _save();
   }
@@ -166,8 +171,8 @@ class _DefaultGesturesScreenState extends State<DefaultGesturesScreen> {
         JieshuoRow(
           title: 'Jenis halaman yang digunakan',
           value: _navTypesLabel(settings.pageNavTypes),
-          subtitle: 'Centang semua yang dipakai; usap atas/bawah '
-              'berganti jenis saat membaca.',
+          subtitle: 'Untuk halaman web. Centang kontrol baca yang '
+              'ikut giliran; siklus hanya melewati yang tercentang.',
           onTap: () => _pickNavType(isPage: true),
         ),
         JieshuoRow(
@@ -175,14 +180,15 @@ class _DefaultGesturesScreenState extends State<DefaultGesturesScreen> {
           value: settings.activeNavType >= 0
               ? ReaderSettings.navTypeLabel(settings.activeNavType)
               : 'Ikut centang pertama',
-          subtitle: 'Usap kanan/kiri mengikuti jenis ini.',
+          subtitle: 'Kontrol untuk usap atas/bawah. Usap kanan/kiri '
+              'selalu pindah elemen.',
           onTap: _pickActiveNavType,
         ),
         JieshuoRow(
           title: 'Jenis tampilan yang digunakan',
           value: _navTypesLabel(settings.viewNavTypes),
-          subtitle: 'Centang semua yang dipakai; usap atas/bawah '
-              'berganti jenis saat membaca.',
+          subtitle: 'Untuk aplikasi biasa. Centang kontrol baca yang '
+              'ikut giliran; siklus hanya melewati yang tercentang.',
           onTap: () => _pickNavType(isPage: false),
         ),
                 JieshuoRow(

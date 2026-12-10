@@ -129,13 +129,18 @@ void main() {
     // Jenis aktif dari pilihan tersimpan, bukan centang pertama.
     expect(svc.contains('NavStrategy.resolveActive'), isTrue);
     expect(svc.contains('"active_nav_type"'), isTrue);
-    // D-pad fisik dan panel ikut jenis aktif, bukan moveByUnit.
-    expect(svc.contains('KEYCODE_DPAD_LEFT -> moveByCurrentNavType(-1)'),
+    // Ronde 4: D-pad fisik dan panel — kiri/kanan selalu elemen,
+    // atas/bawah menerapkan kontrol baca aktif.
+    expect(svc.contains('KEYCODE_DPAD_LEFT -> moveHorizontalElement(-1)'),
         isTrue);
-    expect(svc.contains('"left" -> service.moveByCurrentNavType(-1)'),
+    expect(svc.contains('KEYCODE_DPAD_RIGHT -> moveHorizontalElement(1)'),
         isTrue);
-    // Pengumuman mode berasal dari jenis yang sama dengan gerak.
-    expect(svc.contains('Mode baca: '), isTrue);
+    expect(svc.contains('"left" -> service.moveHorizontalElement(-1)'),
+        isTrue);
+    expect(svc.contains('"up" -> service.moveVerticalByControl(-1)'),
+        isTrue);
+    // Pengumuman kontrol berasal dari kontrol yang sama dengan gerak.
+    expect(svc.contains('Kontrol baca: '), isTrue);
     final String nav = File(
       'android/app/src/main/kotlin/id/pla/pembacalayar/NavStrategy.kt',
     ).readAsStringSync();

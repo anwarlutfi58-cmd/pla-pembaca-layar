@@ -46,6 +46,8 @@ object MenuL {
         "find_screen" to "Cari di layar",
         "repeat_notif" to "Baca ulang notifikasi",
         "history_search" to "Cari di riwayat ucapan",
+        "cycle_control_prev" to "Kontrol baca sebelumnya",
+        "cycle_control_next" to "Kontrol baca berikutnya",
     )
 
     val defaults: Map<String, List<String>> = mapOf(

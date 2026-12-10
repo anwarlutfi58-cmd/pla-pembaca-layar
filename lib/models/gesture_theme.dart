@@ -12,6 +12,8 @@ class GestureTheme {
   static const String navNext = 'nav_next';
   static const String itemPrev = 'item_prev';
   static const String itemNext = 'item_next';
+  static const String cycleControlPrev = 'cycle_control_prev';
+  static const String cycleControlNext = 'cycle_control_next';
   static const String scrollDown = 'scroll_down';
   static const String scrollUp = 'scroll_up';
   static const String click = 'click';
@@ -39,10 +41,12 @@ class GestureTheme {
 
   /// Label tiap fungsi, seperti yang tampil di editor.
   static const Map<String, String> functionLabels = <String, String>{
-    navPrev: 'Tipe navigasi sebelumnya',
-    navNext: 'Tipe navigasi berikutnya',
-    itemPrev: 'Item navigasi sebelumnya',
-    itemNext: 'Item navigasi berikutnya',
+    navPrev: 'Gerak atas (kontrol baca aktif)',
+    navNext: 'Gerak bawah (kontrol baca aktif)',
+    itemPrev: 'Elemen sebelumnya',
+    itemNext: 'Elemen berikutnya',
+    cycleControlPrev: 'Kontrol baca sebelumnya',
+    cycleControlNext: 'Kontrol baca berikutnya',
     scrollDown: 'Gulir ke bawah',
     scrollUp: 'Gulir ke atas',
     click: '[Klik]',
@@ -75,6 +79,8 @@ class GestureTheme {
     navNext,
     itemPrev,
     itemNext,
+    cycleControlPrev,
+    cycleControlNext,
     scrollDown,
     scrollUp,
     click,
