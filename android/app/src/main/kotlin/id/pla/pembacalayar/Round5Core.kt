@@ -18,32 +18,48 @@ object ReadingOrder {
 
     /** Indeks [boxes] sesudah diurutkan visual. Kotak kosong
      * (null) mempertahankan slot relatifnya: hanya elemen
-     * berkotak yang ditata ulang di antara slot berkotak. */
+     * berkotak yang ditata ulang di antara slot berkotak.
+     *
+     * Pengelompokan baris memakai PITA baris (gabungan rentang
+     * tegak anggota baris), bukan pembanding berpasangan: kotak
+     * bergabung ke baris berjalan bila tumpuk tegaknya dengan
+     * pita baris mencapai separuh tingginya sendiri; selain itu
+     * ia membuka baris baru. Pembanding berpasangan tidak
+     * transitif untuk baris berselang (A sejajar B, B sejajar C,
+     * tetapi A tidak sejajar C) dan menghasilkan urutan yang
+     * salah — dibuktikan uji lapisan4_satuBarisKiriKeKanan. */
     fun sortedIndices(boxes: List<Box?>): List<Int> {
         val boxed = boxes.indices.filter { boxes[it] != null }
-        val sortedBoxed = boxed.sortedWith { a, b ->
-            compareVisual(boxes[a]!!, boxes[b]!!)
+        val byTop = boxed.sortedWith(
+            compareBy({ boxes[it]!!.top }, { boxes[it]!!.left }),
+        )
+        val rows = mutableListOf<MutableList<Int>>()
+        var bandTop = 0
+        var bandBottom = 0
+        for (idx in byTop) {
+            val b = boxes[idx]!!
+            val height = b.bottom - b.top
+            val overlap = minOf(b.bottom, bandBottom) - maxOf(b.top, bandTop)
+            val joins = rows.isNotEmpty() && height > 0 &&
+                overlap * 2 >= height
+            if (joins) {
+                rows.last().add(idx)
+                bandTop = minOf(bandTop, b.top)
+                bandBottom = maxOf(bandBottom, b.bottom)
+            } else {
+                rows.add(mutableListOf(idx))
+                bandTop = b.top
+                bandBottom = b.bottom
+            }
+        }
+        val sortedBoxed = rows.flatMap { row ->
+            row.sortedBy { boxes[it]!!.left }
         }
         val result = boxes.indices.toMutableList()
         for ((slot, src) in boxed.zip(sortedBoxed)) {
             result[slot] = src
         }
         return result
-    }
-
-    /** Banding visual dua kotak: yang barisnya lebih atas dulu;
-     * dua kotak satu baris bila rentang tegaknya bertumpuk lebih
-     * dari separuh tinggi kotak yang lebih pendek. Di dalam satu
-     * baris, yang lebih kiri dulu. */
-    fun compareVisual(a: Box, b: Box): Int {
-        val overlap = minOf(a.bottom, b.bottom) - maxOf(a.top, b.top)
-        val minHeight = minOf(a.bottom - a.top, b.bottom - b.top)
-        val sameRow = minHeight > 0 && overlap * 2 > minHeight
-        if (sameRow) {
-            if (a.left != b.left) return a.left - b.left
-            return a.top - b.top
-        }
-        return a.top - b.top
     }
 }
 
