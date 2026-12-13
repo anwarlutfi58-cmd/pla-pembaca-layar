@@ -33,10 +33,25 @@
         </intent>
     </queries>
 
+    <!-- Keamanan data (ronde 6, lihat SECURITY.md):
+         - allowBackup=false + dataExtractionRules + fullBackupContent:
+           pengaturan, kamus, riwayat papan klip, riwayat ucapan, dan
+           kunci API model AI TIDAK ikut cadangan cloud, transfer antar
+           perangkat, maupun backup ADB. Pencadangan berkas manual oleh
+           pengguna tetap ada di aplikasi (ekspor JSON pilihan pengguna,
+           kunci peka dikecualikan di kode).
+         - usesCleartextTraffic=false: tidak ada lalu lintas HTTP polos;
+           endpoint model AI pengguna wajib HTTPS (ditegakkan di kode). -->
     <application
         android:label="PLA Pembaca Layar"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/ic_launcher"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
+        android:usesCleartextTraffic="false">
+        <!-- Exported beralasan: aktivitas peluncur (ikon di layar utama
+             membuka aplikasi). Tidak menerima data peka dari intent. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -74,7 +89,12 @@
                 android:resource="@xml/accessibility_service_config" />
         </service>
 
-        <!-- Memeriksa layanan sesudah HP dinyalakan ulang. -->
+        <!-- Exported beralasan: BOOT_COMPLETED adalah siaran terlindungi
+             (protected broadcast) — hanya sistem Android yang boleh
+             mengirimnya, aplikasi lain tidak bisa memalsukannya, dan
+             penerima wajib exported agar sistem bisa mengantarnya.
+             Isi penerima hanya memeriksa layanan; tidak membaca data
+             dari intent. -->
         <receiver
             android:name=".PlaBootReceiver"
             android:exported="true">

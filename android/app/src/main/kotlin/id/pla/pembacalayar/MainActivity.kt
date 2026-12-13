@@ -573,7 +573,12 @@ class MainActivity : FlutterActivity() {
         val apiKey = call.argument<String>("apiKey") ?: ""
         val model = call.argument<String>("model") ?: ""
         val prompt = call.argument<String>("prompt") ?: "Halo"
-        if (endpoint.isBlank() || model.isBlank()) {
+        val endpointError = SecurityPolicy.aiEndpointError(endpoint)
+        if (endpointError != null) {
+            result.success(endpointError)
+            return
+        }
+        if (model.isBlank()) {
             result.success("Endpoint dan model harus diisi dulu.")
             return
         }
@@ -773,6 +778,9 @@ class MainActivity : FlutterActivity() {
             val all = prefs().all
             val json = org.json.JSONObject()
             for ((k, v) in all) {
+                // Kunci peka (kunci API, riwayat papan klip/ucapan/
+                // notifikasi) tidak pernah ikut berkas cadangan.
+                if (SecurityPolicy.isSensitivePrefKey(k)) continue
                 json.put(k, v)
             }
             contentResolver.openOutputStream(uri)?.use {
@@ -795,6 +803,8 @@ class MainActivity : FlutterActivity() {
             val keys = json.keys()
             while (keys.hasNext()) {
                 val k = keys.next()
+                // Kunci peka juga tidak diterima dari berkas impor.
+                if (SecurityPolicy.isSensitivePrefKey(k)) continue
                 when (val v = json.get(k)) {
                     is Boolean -> editor.putBoolean(k, v)
                     is Int -> editor.putInt(k, v)

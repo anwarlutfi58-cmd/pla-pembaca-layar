@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ronde 6: tidak ada data aplikasi yang ikut cadangan cloud maupun
+     transfer antar perangkat. Pengaturan, kamus, riwayat papan klip,
+     riwayat ucapan, dan kunci API model AI tetap hanya di HP ini.
+     Pencadangan manual tetap bisa lewat ekspor berkas di aplikasi. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="root" path="." />
+        <exclude domain="file" path="." />
+        <exclude domain="database" path="." />
+        <exclude domain="sharedpref" path="." />
+        <exclude domain="external" path="." />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="root" path="." />
+        <exclude domain="file" path="." />
+        <exclude domain="database" path="." />
+        <exclude domain="sharedpref" path="." />
+        <exclude domain="external" path="." />
+    </device-transfer>
+</data-extraction-rules>

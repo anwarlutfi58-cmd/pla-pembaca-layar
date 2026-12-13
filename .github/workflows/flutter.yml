@@ -28,6 +28,12 @@ jobs:
           channel: stable
           flutter-version: '3.24.5'
 
+      # Daftar periksa keamanan rilis (MASVS, lihat SECURITY.md):
+      # pola rahasia, manifest (exported beralasan, backup mati,
+      # izin minimal). Build gagal bila ada yang dilanggar.
+      - name: Daftar periksa keamanan (MASVS)
+        run: python3 tools/security_check.py
+
       - name: Ambil dependensi
         run: flutter pub get
 
