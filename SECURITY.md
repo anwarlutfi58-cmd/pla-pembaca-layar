@@ -109,11 +109,12 @@ Ditegakkan otomatis oleh `tools/security_check.py` di CI:
   artefak yang memuat berkas kunci membuat build gagal.
 - **Lockfile**: GitHub Actions sendiri tidak punya mekanisme
   lockfile — penyematan SHA di atas adalah penguncinya. Untuk
-  dependensi Dart dan distribusi Gradle, penguncian
-  (`pubspec.lock` + `--enforce-lockfile`,
-  `distributionSha256Sum`) dipasang dari hasil tangkapan CI
-  karena SDK Flutter tidak ada di mesin pengembang (build hanya
-  di Actions). Dependensi Gradle (AndroidX/ML Kit) belum memakai
+  dependensi Dart, `pubspec.lock` dikomit dan CI memakai
+  `flutter pub get --enforce-lockfile`; distribusi Gradle
+  diverifikasi checksum-nya lewat `distributionSha256Sum` di
+  `gradle-wrapper.properties` (nilai dari berkas `.sha256` resmi
+  di services.gradle.org). Keduanya ditegakkan daftar periksa CI.
+  Dependensi Gradle (AndroidX/ML Kit) belum memakai
   verification-metadata/lockfile Gradle; kontrol yang berlaku
   untuknya adalah versi Flutter/Gradle yang ditetapkan persis
   dan sidik jari APK yang diverifikasi di CI.

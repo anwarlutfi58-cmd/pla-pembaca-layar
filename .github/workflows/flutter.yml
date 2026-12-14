@@ -55,26 +55,10 @@ jobs:
       - name: Daftar periksa keamanan (MASVS + workflow)
         run: python3 tools/security_check.py
 
+      # Dependensi Dart dikunci pubspec.lock yang dikomit; CI gagal
+      # bila resolusi menyimpang dari lockfile.
       - name: Ambil dependensi
-        run: flutter pub get
-
-      # SEMENTARA ronde 7: tangkap pubspec.lock hasil resolusi CI dan
-      # checksum resmi distribusi Gradle, untuk dikomit pada langkah
-      # berikutnya lalu ditegakkan (--enforce-lockfile +
-      # distributionSha256Sum). Langkah ini dihapus sesudahnya.
-      - name: Tangkap lockfile dan checksum wrapper (sementara)
-        shell: bash
-        run: |
-          echo "PUBSPEC_LOCK_B64_BEGIN"
-          base64 -w0 pubspec.lock
-          echo
-          echo "PUBSPEC_LOCK_B64_END"
-          URL=$(grep -E '^distributionUrl=' android/gradle/wrapper/gradle-wrapper.properties | cut -d= -f2- | sed 's/\\//g')
-          echo "GRADLE_DIST_URL=$URL"
-          echo "GRADLE_SHA256_BEGIN"
-          curl -fsSL "$URL.sha256"
-          echo
-          echo "GRADLE_SHA256_END"
+        run: flutter pub get --enforce-lockfile
 
       - name: Periksa kode (analyze)
         run: flutter analyze

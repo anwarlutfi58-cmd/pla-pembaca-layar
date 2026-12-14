@@ -20,6 +20,9 @@ Butir yang diperiksa:
    konteks tidak disisipkan langsung ke perintah run (lewat env),
    secret tidak dirujuk/dicetak di dalam run, artefak tidak
    memuat berkas kunci.
+7. Lockfile dependensi: pubspec.lock dikomit (CI memakai
+   --enforce-lockfile) dan distribusi Gradle diverifikasi
+   distributionSha256Sum.
 """
 import re
 import subprocess
@@ -310,11 +313,30 @@ def check_workflows():
         ok(f"{rel}: path artefak bebas berkas kunci")
 
 
+# ---------- 7. Lockfile dependensi ----------
+def check_lockfiles():
+    lock = ROOT / "pubspec.lock"
+    if not lock.exists() or "packages:" not in lock.read_text():
+        fail("pubspec.lock belum dikomit; dependensi Dart tidak "
+             "terkunci")
+    else:
+        ok("pubspec.lock dikomit (CI --enforce-lockfile)")
+    props = ROOT / "android/gradle/wrapper/gradle-wrapper.properties"
+    m = re.search(r"(?m)^distributionSha256Sum=([0-9a-f]{64})\s*$",
+                  props.read_text())
+    if not m:
+        fail("distributionSha256Sum belum dipasang di "
+             "gradle-wrapper.properties")
+    else:
+        ok("distribusi Gradle terverifikasi distributionSha256Sum")
+
+
 def main():
     check_secrets()
     check_manifest()
     check_backup_rules()
     check_workflows()
+    check_lockfiles()
     if FAILURES:
         print(f"\nDaftar periksa keamanan GAGAL: "
               f"{len(FAILURES)} pelanggaran.")
