@@ -8,6 +8,9 @@ on:
     branches: [ main ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     name: Uji dan build APK rilis
@@ -88,3 +91,34 @@ jobs:
           name: PLA-PembacaLayar
           path: build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
           if-no-files-found: error
+
+      # Terbitkan GitHub Release supaya APK arm64-v8a bisa diunduh
+      # langsung sekali ketuk untuk uji coba, tanpa Artifacts/zip.
+      # Hanya pada push ke main. Rilis ini BUKAN untuk PLA Store.
+      - name: Terbitkan GitHub Release (unduhan langsung)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSI=$(grep -E '^version:' pubspec.yaml | head -1 | sed -E 's/^version:[[:space:]]*//; s/\+.*$//' | tr -d '[:space:]')
+          if [ -z "$VERSI" ]; then
+            echo "::error::Versi tidak terbaca dari pubspec.yaml"
+            exit 1
+          fi
+          TAG="v${VERSI}-build${{ github.run_number }}"
+          ASET="PLA-Pembaca-Layar-v${VERSI}.apk"
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "$ASET"
+          ls -l "$ASET"
+          cat > CATATAN-RILIS.md <<EOF
+          PLA Pembaca Layar v${VERSI} (arm64-v8a) untuk uji coba Bos rasa.
+
+          Unduh berkas ${ASET} di bawah ini, lalu pasang di HP.
+          Rilis ini hanya untuk unduhan langsung dan uji coba; belum dimasukkan ke PLA Store.
+          EOF
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$ASET" --clobber
+            gh release edit "$TAG" --title "PLA Pembaca Layar v${VERSI}" --notes-file CATATAN-RILIS.md
+          else
+            gh release create "$TAG" "$ASET" --title "PLA Pembaca Layar v${VERSI}" --notes-file CATATAN-RILIS.md
+          fi
