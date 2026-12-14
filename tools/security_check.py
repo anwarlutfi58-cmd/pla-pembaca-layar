@@ -13,6 +13,13 @@ Butir yang diperiksa:
 4. Izin hanya yang sudah beralasan dan terbukti dipakai kode.
 5. Aturan backup mengecualikan sharedpref (pengaturan/kamus/
    riwayat/kunci API).
+6. Workflow GitHub Actions dikeraskan (dokumentasi resmi GitHub
+   "Secure use of GitHub Actions"): semua action disematkan ke SHA
+   commit penuh, permissions bawaan read-only (izin tulis hanya
+   job rilis), tidak ada pemicu pull_request_target/workflow_run,
+   konteks tidak disisipkan langsung ke perintah run (lewat env),
+   secret tidak dirujuk/dicetak di dalam run, artefak tidak
+   memuat berkas kunci.
 """
 import re
 import subprocess
@@ -167,10 +174,147 @@ def check_backup_rules():
             ok(f"{rel} mengecualikan sharedpref")
 
 
+# ---------- 6. Pengerasan workflow GitHub Actions ----------
+# Mengacu dokumentasi resmi GitHub "Secure use of GitHub Actions".
+# Pemeriksaan berbasis baris (stdlib saja, tanpa parser YAML):
+# cukup untuk menegakkan aturan di bawah pada workflow repo ini.
+PINNED_USES = re.compile(
+    r"^[\w.-]+/[\w./-]+@[0-9a-f]{40}$")
+DOCKER_USES = re.compile(r"^docker://.+@sha256:[0-9a-f]{64}$")
+SECRET_ECHO = re.compile(
+    r"echo[^\n]*\$(\{)?(PLA_KEYSTORE_BASE64|PLA_KEYSTORE_PASSWORD|"
+    r"PLA_KEY_PASSWORD|GH_TOKEN|GITHUB_TOKEN)\b")
+# Satu-satunya job yang boleh berizin tulis: job rilis.
+WRITE_JOB = "rilis"
+
+
+def _run_blocks(lines):
+    """Hasilkan (nomor_baris, teks) untuk tiap blok run:."""
+    i = 0
+    while i < len(lines):
+        m = re.match(r"^(\s*)-?\s*run:\s*(.*)$", lines[i])
+        if not m:
+            i += 1
+            continue
+        indent, rest = len(m.group(1)), m.group(2).strip()
+        if rest and rest not in ("|", ">", "|-", ">-"):
+            yield i + 1, rest
+            i += 1
+            continue
+        block = []
+        i += 1
+        while i < len(lines):
+            line = lines[i]
+            if line.strip() and (len(line) - len(line.lstrip())) <= indent:
+                break
+            block.append(line)
+            i += 1
+        yield i, "\n".join(block)
+
+
+def check_workflows():
+    wf_dir = ROOT / ".github" / "workflows"
+    files = sorted(wf_dir.glob("*.yml")) + sorted(wf_dir.glob("*.yaml"))
+    if not files:
+        fail("tidak ada workflow di .github/workflows")
+        return
+    for path in files:
+        rel = path.relative_to(ROOT)
+        lines = path.read_text().splitlines()
+        text = "\n".join(lines)
+
+        # Pemicu berbahaya: pull_request_target / workflow_run
+        # menjalankan workflow dari repo dasar dengan secret, jadi
+        # checkout kode fork di sana = eksekusi kode tak tepercaya
+        # dengan secret. Keduanya dilarang sama sekali di repo ini.
+        for trigger in ("pull_request_target", "workflow_run"):
+            if re.search(rf"(?m)^\s*{trigger}\s*:", text):
+                fail(f"{rel}: pemicu {trigger} dilarang "
+                     f"(risiko checkout fork tak tepercaya)")
+        ok(f"{rel}: tanpa pemicu pull_request_target/workflow_run")
+
+        # Semua action disematkan ke SHA commit penuh.
+        uses = []
+        for n, line in enumerate(lines, 1):
+            m = re.match(r"^\s*-?\s*uses:\s*(\S+)", line)
+            if m:
+                uses.append((n, m.group(1)))
+        for n, ref in uses:
+            if ref.startswith("./"):
+                continue  # action lokal di repo sendiri
+            if not (PINNED_USES.match(ref) or DOCKER_USES.match(ref)):
+                fail(f"{rel}:{n}: action belum disematkan ke SHA "
+                     f"penuh: {ref}")
+        if uses:
+            ok(f"{rel}: {len(uses)} action tersemat SHA penuh")
+
+        # Permissions: tingkat workflow wajib ada dan read-only;
+        # izin tulis hanya di dalam job rilis.
+        top_perm = None
+        job = None
+        in_jobs = False
+        for n, line in enumerate(lines, 1):
+            if re.match(r"^jobs:\s*$", line):
+                in_jobs = True
+                continue
+            if in_jobs:
+                m = re.match(r"^  ([\w-]+):\s*$", line)
+                if m:
+                    job = m.group(1)
+            if re.match(r"^permissions:\s*(\S.*)?$", line):
+                top_perm = (n, line.split(":", 1)[1].strip())
+                continue
+            m = re.match(r"^(\s*)([\w-]+):\s*(write|write-all)\s*$", line)
+            if m and m.group(2) != "permissions":
+                indent = len(m.group(1))
+                if indent <= 2:
+                    fail(f"{rel}:{n}: izin tulis di tingkat "
+                         f"workflow: {line.strip()}")
+                elif job != WRITE_JOB:
+                    fail(f"{rel}:{n}: izin tulis di luar job "
+                         f"{WRITE_JOB}: {line.strip()}")
+            if re.match(r"^\s*permissions:\s*write-all\s*$", line):
+                fail(f"{rel}:{n}: permissions write-all dilarang")
+        if top_perm is None:
+            fail(f"{rel}: permissions tingkat workflow belum "
+                 f"dinyatakan (bawaan token terlalu luas)")
+        elif top_perm[1] and top_perm[1] != "read-all":
+            fail(f"{rel}:{top_perm[0]}: permissions tingkat "
+                 f"workflow harus blok read-only, bukan "
+                 f"'{top_perm[1]}'")
+        else:
+            ok(f"{rel}: permissions bawaan read-only, tulis "
+               f"hanya job {WRITE_JOB}")
+
+        # Konteks tidak disisipkan langsung ke run (lewat env),
+        # secret tidak dirujuk/dicetak di dalam run.
+        for n, block in _run_blocks(lines):
+            if "${{" in block:
+                fail(f"{rel}: konteks disisipkan langsung ke run "
+                     f"di sekitar baris {n}; lewatkan lewat env")
+            if "secrets." in block:
+                fail(f"{rel}: secret dirujuk di dalam run di "
+                     f"sekitar baris {n}; lewatkan lewat env")
+            if SECRET_ECHO.search(block):
+                fail(f"{rel}: nilai secret dicetak (echo) di "
+                     f"sekitar baris {n}")
+        ok(f"{rel}: run bebas sisipan konteks dan cetakan secret")
+
+        # Artefak tidak boleh memuat berkas kunci/secret.
+        for n, line in enumerate(lines, 1):
+            m = re.match(r"^\s*path:\s*(\S.*)$", line)
+            if m and re.search(r"\.(p12|keystore|jks)\b|pla-release",
+                               m.group(1)):
+                fail(f"{rel}:{n}: path artefak memuat berkas "
+                     f"kunci: {m.group(1)}")
+        ok(f"{rel}: path artefak bebas berkas kunci")
+
+
 def main():
     check_secrets()
     check_manifest()
     check_backup_rules()
+    check_workflows()
     if FAILURES:
         print(f"\nDaftar periksa keamanan GAGAL: "
               f"{len(FAILURES)} pelanggaran.")

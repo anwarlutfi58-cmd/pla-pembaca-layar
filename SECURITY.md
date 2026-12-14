@@ -76,6 +76,48 @@ Izin baru tanpa alasan membuat CI gagal.
   diverifikasi di CI terhadap kunci PLA dan build gagal bila beda.
 - Aplikasi tidak debuggable di rilis; R8 + shrinkResources aktif.
 
+## Workflow GitHub Actions (rantai pasok build)
+
+Mengacu dokumentasi resmi GitHub "Secure use of GitHub Actions".
+Ditegakkan otomatis oleh `tools/security_check.py` di CI:
+
+- **Semua action disematkan ke SHA commit penuh** (bukan tag
+  bergerak seperti `@v5`), dengan komentar versi di sebelahnya.
+  Tag bisa dipindah pemiliknya; SHA tidak. Action yang belum
+  tersemat membuat build gagal.
+- **Izin `GITHUB_TOKEN` seminimal mungkin**: bawaan
+  `contents: read` di tingkat workflow dan job build. Satu-satunya
+  job berizin `contents: write` adalah job rilis (menerbitkan
+  GitHub Release), hanya berjalan pada push ke `main`, dan tidak
+  menjalankan kode repo (tanpa checkout) — ia hanya mengunduh
+  artefak hasil job build. Checkout di job build memakai
+  `persist-credentials: false` karena job itu tidak pernah push.
+- **Tidak ada pemicu `pull_request_target`/`workflow_run`** —
+  keduanya menjalankan workflow dengan secret dari repo dasar,
+  sehingga checkout kode fork di sana berarti menjalankan kode tak
+  tepercaya dengan secret. Pemicu yang ada hanya `push` ke main,
+  `pull_request` ke main (token read-only dan tanpa secret untuk
+  fork), dan `workflow_dispatch`.
+- **Konteks tak tepercaya tidak disisipkan ke perintah `run`**
+  (judul PR, nama cabang, dan sejenisnya adalah vektor injeksi
+  skrip). Nilai yang dibutuhkan skrip dilewatkan lewat `env` dan
+  dikutip sebagai variabel shell. Pemeriksaan menolak `${{` di
+  dalam blok `run`.
+- **Secret hanya lewat `secrets` context ke `env`**, tidak dirujuk
+  atau dicetak di dalam `run`, dan berkas keystore hasil dekode
+  ditulis ke `RUNNER_TEMP` — tidak pernah masuk artefak. Path
+  artefak yang memuat berkas kunci membuat build gagal.
+- **Lockfile**: GitHub Actions sendiri tidak punya mekanisme
+  lockfile — penyematan SHA di atas adalah penguncinya. Untuk
+  dependensi Dart dan distribusi Gradle, penguncian
+  (`pubspec.lock` + `--enforce-lockfile`,
+  `distributionSha256Sum`) dipasang dari hasil tangkapan CI
+  karena SDK Flutter tidak ada di mesin pengembang (build hanya
+  di Actions). Dependensi Gradle (AndroidX/ML Kit) belum memakai
+  verification-metadata/lockfile Gradle; kontrol yang berlaku
+  untuknya adalah versi Flutter/Gradle yang ditetapkan persis
+  dan sidik jari APK yang diverifikasi di CI.
+
 ## Distribusi
 
 PLA Pembaca Layar sengaja **di luar** katalog PLA Store (keputusan
